@@ -15,6 +15,7 @@ const { registerAiTripRoutes } = require('./ai-trip-plan.cjs');
 const { registerBasicTripRoadRoutes } = require('./basic-trip-road.cjs');
 const { registerAiHealthRoutes } = require('./ai-health-check.cjs');
 const { ensureAiSettings,registerAiSettingsRoutes } = require('./ai-model-settings.cjs');
+const { ensureTripMetrics, registerTripMetrics } = require('./trip-metrics.cjs');
 const { authRoutes } = require('./railway-admin-auth.cjs');
 const { createRailwayMediaStorage, registerRailwayMedia, uploadImage, createImageUpload, verifyDraftMedia } = require('./railway-media.cjs');
 const {
@@ -42,6 +43,7 @@ const {
 const { livePlacePreview } = require('./google-place-preview.cjs');
 const app = express();
 const PORT = process.env.PORT || 8000;
+const tripMetricsEnabled = process.env.KANCHANABURI_TRIP_METRICS === 'true';
 
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
@@ -53,6 +55,13 @@ app.use('/api', createRailwayApiRateLimiter());
 const storage = createRailwayMediaStorage();
 registerMascotAssets(app, storage);
 const requireAdmin = authRoutes(app, { getSql, limitLogin: createRateLimiter({ windowMs: 15 * 60_000, max: 10, keyPrefix: 'admin-login' }) });
+registerTripMetrics(app, {
+  getSql,
+  requireAdmin,
+  enabled: tripMetricsEnabled,
+  parseText: express.text({ type: 'text/plain', limit: '64b' }),
+  rateLimit: createRateLimiter({ max: 8, keyPrefix: 'kanchanaburi-trip-metrics' }),
+});
 registerAdminCms(app, {
   getSql,
   listPlaces,
@@ -291,6 +300,10 @@ app.use((error, _req, res, _next) => {
 async function start() {
   await ensureSchema();
   await ensureAiSettings(getSql);
+  if (tripMetricsEnabled) {
+    try { await ensureTripMetrics(getSql); }
+    catch { console.error('Kanchanaburi trip metrics schema unavailable.'); }
+  }
   const server = app.listen(PORT, () => {
     console.log(`PaiNaiDee Railway API listening on port ${PORT}`);
   });
