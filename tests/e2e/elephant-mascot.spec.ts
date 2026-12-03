@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
 const title = "ช้างผู้ช่วยเที่ยว";
 const greetingTimeout = 22_000;
@@ -26,6 +26,12 @@ const plan = {
     { day: 3, stops: [] },
   ],
 };
+
+function homePlannerLink(page: Page) {
+  return page
+    .getByRole("navigation", { name: "ทางลัดวางแผนเที่ยว" })
+    .getByRole("link", { name: "AI วางแผนเที่ยว", exact: true });
+}
 
 test.beforeEach(async ({ page }) => {
   await page.route("https://fonts.googleapis.com/**", (route) => route.abort());
@@ -397,9 +403,9 @@ test("peeks above navigation, retracts after the greeting and does not greet aga
   const nav = await page.locator("nav").last().boundingBox();
   const bounds = await bubble.boundingBox();
   expect(bounds!.y + bounds!.height).toBeLessThan(nav!.y);
-  const primaryAction = await page
-    .getByRole("button", { name: "AI วางแผนเที่ยว", exact: true })
-    .boundingBox();
+  const planner = homePlannerLink(page);
+  await expect(planner).toBeVisible();
+  const primaryAction = await planner.boundingBox();
   const disjoint =
     bounds!.y + bounds!.height <= primaryAction!.y ||
     primaryAction!.y + primaryAction!.height <= bounds!.y ||
@@ -485,7 +491,7 @@ for (const target of ["island", "search", "hero", "navigation"] as const) {
         : target === "search"
           ? page.getByRole("combobox", { name: "คุณอยากไปเที่ยวที่ไหน?" })
           : target === "hero"
-            ? page.getByRole("button", { name: "AI วางแผนเที่ยว", exact: true })
+            ? homePlannerLink(page)
             : page
                 .locator("nav")
                 .last()
@@ -902,10 +908,7 @@ test("the opened panel leaves the Home planner action clickable", async ({
   await page.getByRole("button", { name: title, exact: true }).click();
   const composer = page.getByRole("textbox", { name: "บอกทริปที่อยากไป" });
   await expect(composer).toBeInViewport({ ratio: 0.95 });
-  const action = page.getByRole("button", {
-    name: "AI วางแผนเที่ยว",
-    exact: true,
-  });
+  const action = homePlannerLink(page);
   await expect(action).toBeVisible();
   await action.click();
   await expect(page).toHaveURL(/\/trip-planner$/);
