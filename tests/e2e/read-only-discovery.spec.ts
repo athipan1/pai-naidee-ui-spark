@@ -457,6 +457,7 @@ test('nearby results show photo cards only after location consent', async ({ pag
   await page.goto('/discover?mode=map');
   await expect(page.getByTestId('real-attractions-map')).toBeVisible();
   await expect(page.getByText('Doi Inthanon')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Browse full map' })).toHaveCount(0);
   await expect(page.locator('.leaflet-container')).toHaveCount(0);
   expect(nearbyRequests).toHaveLength(0);
   await page.getByRole('button', { name: /Find near me|ค้นหาใกล้ฉัน/ }).click();
@@ -479,7 +480,7 @@ test('nearby results show photo cards only after location consent', async ({ pag
   expect(nearbyRequests[0].searchParams.get('lng')).toBe('98.49');
 });
 
-test('denied nearby permission does not send coordinates and full map is an explicit fallback', async ({ page }) => {
+test('denied nearby permission does not send coordinates or show the nationwide map', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   let nearbyRequests = 0;
   let catalogueRequests = 0;
@@ -502,9 +503,9 @@ test('denied nearby permission does not send coordinates and full map is an expl
   await expect(page.locator('.leaflet-container')).toHaveCount(0);
   expect(catalogueRequests).toBe(0);
   expect(nearbyRequests).toBe(0);
-  await page.getByRole('button', { name: 'Browse full map' }).click();
-  await expect(page.getByRole('link', { name: 'Doi Inthanon' })).toBeVisible();
-  expect(catalogueRequests).toBeGreaterThan(0);
+  await expect(page.getByRole('button', { name: 'Browse full map' })).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Search', exact: true }).click();
+  await expect(page.getByRole('tab', { name: 'Search', exact: true })).toHaveAttribute('aria-selected', 'true');
   expect(nearbyRequests).toBe(0);
 });
 
@@ -531,8 +532,7 @@ test('legacy map loads all pages while search and categories use explicit pagina
       page: currentPage, limit: requestedLimit,
     } });
   });
-  await page.goto('/discover?mode=map');
-  await page.getByRole('button', { name: /Browse full map|ดูแผนที่ทั้งหมด/ }).click();
+  await page.goto('/discover?mode=map&id=railway-page-125');
   await expect(page.locator('[data-testid="real-attractions-map"] li')).toHaveCount(125);
   expect(requestedPages).toContain(2);
   expect(requestedPages).toContain(3);

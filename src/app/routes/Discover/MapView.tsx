@@ -31,10 +31,8 @@ const MapView = ({
   const [locationError, setLocationError] = useState("");
   const [locating, setLocating] = useState(false);
   const [showNearby, setShowNearby] = useState(false);
-  const [showAll, setShowAll] = useState(false);
   // A requested place deep link must stay usable without location permission.
-  const showCatalogue =
-    !showNearby && (showAll || Boolean(selectedAttractionId));
+  const showCatalogue = !showNearby && Boolean(selectedAttractionId);
   const hasMapResults = showNearby || showCatalogue;
   const catalogue = useAllAttractions(filters, { enabled: showCatalogue });
   const nearby = useNearbyAttractions(showNearby ? location : null, radiusKm);
@@ -86,7 +84,6 @@ const MapView = ({
       return;
     }
     setLocationError("");
-    setShowAll(false);
     setShowNearby(false);
     setLocation(null);
     setLocating(true);
@@ -156,20 +153,6 @@ const MapView = ({
             )}
             {th ? "ค้นหาใกล้ฉัน" : "Find near me"}
           </Button>
-          {!showCatalogue && (
-            <Button
-              variant="outline"
-              disabled={locating}
-              onClick={() => {
-                setShowNearby(false);
-                setLocation(null);
-                setLocationError("");
-                setShowAll(true);
-              }}
-            >
-              {th ? "ดูแผนที่ทั้งหมด" : "Browse full map"}
-            </Button>
-          )}
         </div>
       </div>
 
