@@ -463,6 +463,10 @@ test('nearby results show photo cards only after location consent', async ({ pag
   await page.getByRole('button', { name: /Find near me|ค้นหาใกล้ฉัน/ }).click();
   const cards = page.getByTestId('nearby-photo-cards');
   await expect(cards.getByRole('heading')).toHaveText(['Doi Inthanon', 'Next closest place']);
+  for (const copy of [/2 catalogued places within/, 'Nearest first • Approximate straight-line distance']) {
+    await expect(page.getByText(copy)).toHaveClass('sr-only');
+    await expect(page.getByText(copy)).toHaveCSS('width', '1px');
+  }
   const image = cards.getByRole('img', { name: 'Doi Inthanon' });
   await expect(image).toBeVisible();
   await expect(image).toHaveAttribute('src', photo);

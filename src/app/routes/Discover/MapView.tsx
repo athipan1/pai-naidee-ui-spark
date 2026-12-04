@@ -209,7 +209,7 @@ const MapView = ({
         ) : (
           !requestError && (
             <div className="space-y-2">
-              <p className="text-sm text-muted-foreground">
+              <p className={showNearby ? "sr-only" : "text-sm text-muted-foreground"}>
                 {showNearby
                   ? th
                     ? `พบ ${places.length} สถานที่ในฐานข้อมูลภายใน ${radiusKm} กม. (ไม่ใช่สถานที่ทั้งหมดในพื้นที่)`
@@ -219,7 +219,7 @@ const MapView = ({
                     : `Showing ${places.length} database locations`}
               </p>
               {showNearby && places.length > 0 && (
-                <p className="text-xs text-muted-foreground">
+                <p className="sr-only">
                   {th
                     ? "เรียงจากใกล้ที่สุด • ระยะทางเส้นตรงโดยประมาณ"
                     : "Nearest first • Approximate straight-line distance"}
