@@ -130,7 +130,12 @@ const MapView = ({
             id="nearby-radius"
             className="rounded-md border border-input bg-background px-3 py-2 text-sm"
             value={radiusKm}
-            onChange={(event) => setRadiusKm(Number(event.target.value))}
+            onChange={(event) => {
+              setRadiusKm(Number(event.target.value));
+              // Selecting a radius is an explicit search action. Reuse the
+              // current position if available, or request access only once.
+              if (!location && !locating) findNearMe();
+            }}
           >
             {RADII_KM.map((radius) => (
               <option key={radius} value={radius}>

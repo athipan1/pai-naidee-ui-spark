@@ -435,6 +435,16 @@ test('nearby results show photo cards only after location consent', async ({ pag
   await page.setViewportSize({ width: 390, height: 844 });
   await context.grantPermissions(['geolocation']);
   await context.setGeolocation({ latitude: 18.590321, longitude: 98.48978 });
+  await page.addInitScript(() => {
+    const getPosition = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+    let calls = 0;
+    Object.defineProperty(navigator.geolocation, 'getCurrentPosition', {
+      value: (...args: Parameters<Geolocation['getCurrentPosition']>) => {
+        document.documentElement.dataset.locationRequests = String(++calls);
+        getPosition(...args);
+      },
+    });
+  });
   const photo = 'https://images.example.test/verified-nearby-photo.jpg';
   const credit = {
     url: photo, photographer: 'Fixture photographer', licenseName: 'CC BY 4.0',
@@ -445,13 +455,14 @@ test('nearby results show photo cards only after location consent', async ({ pag
   }));
   const nearbyRequests: URL[] = [];
   await page.route('**/api/places/nearby?**', route => {
-    nearbyRequests.push(new URL(route.request().url()));
+    const requestUrl = new URL(route.request().url());
+    nearbyRequests.push(requestUrl);
     return route.fulfill({ json: {
       attractions: [
         { ...place, image: photo, images: [photo], mediaCredits: [credit], distanceKm: 0.02 },
         { ...place, id: 'next-place', name: 'Next closest place', image: '', distanceKm: 1.2 },
       ],
-      center: { lat: 18.59, lng: 98.49 }, radiusKm: 25,
+      center: { lat: 18.59, lng: 98.49 }, radiusKm: Number(requestUrl.searchParams.get('radiusKm')),
     } });
   });
   await page.goto('/discover?mode=map');
@@ -464,7 +475,8 @@ test('nearby results show photo cards only after location consent', async ({ pag
   await expect(page.getByRole('button', { name: 'Browse full map' })).toHaveCount(0);
   await expect(page.locator('.leaflet-container')).toHaveCount(0);
   expect(nearbyRequests).toHaveLength(0);
-  await page.getByRole('button', { name: /Find near me|ค้นหาใกล้ฉัน/ }).click();
+  await expect(page.locator('html')).not.toHaveAttribute('data-location-requests', /.+/);
+  await nearbyPanel.getByLabel('Radius').selectOption('5');
   const cards = page.getByTestId('nearby-photo-cards');
   await expect(cards.getByRole('heading')).toHaveText(['Doi Inthanon', 'Next closest place']);
   for (const copy of [/2 catalogued places within/, 'Nearest first • Approximate straight-line distance']) {
@@ -486,6 +498,13 @@ test('nearby results show photo cards only after location consent', async ({ pag
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   expect(nearbyRequests[0].searchParams.get('lat')).toBe('18.59');
   expect(nearbyRequests[0].searchParams.get('lng')).toBe('98.49');
+  expect(nearbyRequests[0].searchParams.get('radiusKm')).toBe('5');
+  await expect(page.locator('html')).toHaveAttribute('data-location-requests', '1');
+
+  await nearbyPanel.getByLabel('Radius').selectOption('10');
+  await expect.poll(() => nearbyRequests.map(url => url.searchParams.get('radiusKm'))).toEqual(['5', '10']);
+  await expect(page.getByText(/2 catalogued places within 10 km/)).toHaveCount(1);
+  await expect(page.locator('html')).toHaveAttribute('data-location-requests', '1');
 });
 
 test('denied nearby permission does not send coordinates or show the nationwide map', async ({ page }) => {
@@ -506,8 +525,9 @@ test('denied nearby permission does not send coordinates or show the nationwide 
     });
   });
   await page.goto('/discover?mode=map');
-  await page.getByRole('button', { name: 'Find near me' }).click();
+  await page.getByLabel('Radius').selectOption('5');
   await expect(page.getByRole('alert')).toHaveText('Location permission was denied.');
+  await expect(page.getByRole('button', { name: 'Find near me' })).toBeEnabled();
   await expect(page.locator('.leaflet-container')).toHaveCount(0);
   expect(catalogueRequests).toBe(0);
   expect(nearbyRequests).toBe(0);
