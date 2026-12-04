@@ -119,16 +119,9 @@ const MapView = ({
       data-testid="real-attractions-map"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold">
-            {th ? "ค้นหาสถานที่ใกล้คุณ" : "Explore nearby places"}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {th
-              ? "กดค้นหาใกล้ฉันและอนุญาตตำแหน่งเพื่อดูสถานที่ในรัศมีที่เลือก"
-              : "Find near me and allow location access to see places within your chosen radius."}
-          </p>
-        </div>
+        <h2 className="text-xl font-semibold">
+          {th ? "ค้นหาสถานที่ใกล้คุณ" : "Explore nearby places"}
+        </h2>
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor="nearby-radius" className="text-sm">
             {th ? "รัศมี" : "Radius"}

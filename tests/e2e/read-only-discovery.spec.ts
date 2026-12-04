@@ -455,7 +455,11 @@ test('nearby results show photo cards only after location consent', async ({ pag
     } });
   });
   await page.goto('/discover?mode=map');
-  await expect(page.getByTestId('real-attractions-map')).toBeVisible();
+  const nearbyPanel = page.getByTestId('real-attractions-map');
+  await expect(nearbyPanel).toBeVisible();
+  await expect(nearbyPanel.getByRole('heading', { name: 'Explore nearby places' })).toBeVisible();
+  await expect(nearbyPanel.getByLabel('Radius')).toHaveValue('25');
+  await expect(nearbyPanel.getByText('Find near me and allow location access to see places within your chosen radius.')).toHaveCount(0);
   await expect(page.getByText('Doi Inthanon')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Browse full map' })).toHaveCount(0);
   await expect(page.locator('.leaflet-container')).toHaveCount(0);
