@@ -30,11 +30,15 @@ const MapView = ({
   const [locationError, setLocationError] = useState("");
   const [locating, setLocating] = useState(false);
   const [showNearby, setShowNearby] = useState(false);
-  const catalogue = useAllAttractions(filters);
+  const [showAll, setShowAll] = useState(false);
+  // A requested place deep link must stay usable without location permission.
+  const showCatalogue = !showNearby && (showAll || Boolean(selectedAttractionId));
+  const hasMapResults = showNearby || showCatalogue;
+  const catalogue = useAllAttractions(filters, { enabled: showCatalogue });
   const nearby = useNearbyAttractions(showNearby ? location : null, radiusKm);
   const rawPlaces = showNearby
     ? nearby.data?.attractions
-    : catalogue.data?.attractions;
+    : showCatalogue ? catalogue.data?.attractions : undefined;
   const places = useMemo(
     () => (rawPlaces ?? []).filter(hasValidCoordinates),
     [rawPlaces]
@@ -60,8 +64,8 @@ const MapView = ({
       : selectedCoordinates
         ? 13
         : 6;
-  const loading = showNearby ? nearby.isLoading : catalogue.isLoading;
-  const requestError = showNearby ? nearby.error : catalogue.error;
+  const loading = showNearby ? nearby.isLoading : showCatalogue && catalogue.isLoading;
+  const requestError = showNearby ? nearby.error : showCatalogue ? catalogue.error : null;
   const th = currentLanguage === "th";
 
   const findNearMe = () => {
@@ -72,6 +76,9 @@ const MapView = ({
       return;
     }
     setLocationError("");
+    setShowAll(false);
+    setShowNearby(false);
+    setLocation(null);
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
@@ -111,8 +118,8 @@ const MapView = ({
           </h2>
           <p className="text-sm text-muted-foreground">
             {th
-              ? "เลือกสถานที่จากแผนที่ หรืออนุญาตตำแหน่งเพื่อค้นหาใกล้คุณ"
-              : "Browse the map, or share your location to find places nearby."}
+              ? "กดค้นหาใกล้ฉันและอนุญาตตำแหน่งเพื่อดูสถานที่ในรัศมีที่เลือก"
+              : "Find near me and allow location access to see places within your chosen radius."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -139,9 +146,14 @@ const MapView = ({
             )}
             {th ? "ค้นหาใกล้ฉัน" : "Find near me"}
           </Button>
-          {showNearby && (
-            <Button variant="outline" onClick={() => setShowNearby(false)}>
-              {th ? "ดูทั้งหมด" : "Show all"}
+          {!showCatalogue && (
+            <Button variant="outline" disabled={locating} onClick={() => {
+              setShowNearby(false);
+              setLocation(null);
+              setLocationError("");
+              setShowAll(true);
+            }}>
+              {th ? "ดูแผนที่ทั้งหมด" : "Browse full map"}
             </Button>
           )}
         </div>
@@ -176,14 +188,21 @@ const MapView = ({
         </div>
       )}
 
-      <ResultsMap
-        places={places}
-        currentLanguage={currentLanguage}
-        target={target}
-        zoom={zoom}
-      />
+      {locating && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {th ? "กำลังขอตำแหน่งจากเบราว์เซอร์..." : "Waiting for your browser location..."}
+        </p>
+      )}
+      {hasMapResults && (
+        <ResultsMap
+          places={places}
+          currentLanguage={currentLanguage}
+          target={target}
+          zoom={zoom}
+        />
+      )}
 
-      {loading ? (
+      {hasMapResults && (loading ? (
         <p role="status">
           {th ? "กำลังโหลดสถานที่จริง..." : "Loading places..."}
         </p>
@@ -199,12 +218,17 @@ const MapView = ({
                   ? `แสดง ${places.length} สถานที่จากฐานข้อมูล`
                   : `Showing ${places.length} database locations`}
             </p>
-            {places.length === 0 && (
-              <p>
-                {th
-                  ? "ยังไม่มีสถานที่พร้อมพิกัดในบริเวณนี้ ลองเพิ่มรัศมีค้นหา"
-                  : "No catalogued places with coordinates here. Try a larger radius."}
-              </p>
+            {places.length === 0 && showNearby && (
+              <div className="space-y-2">
+                <p>{th ? "ยังไม่พบสถานที่ในฐานข้อมูลภายในรัศมีนี้" : "No catalogued places within this radius."}</p>
+                {radiusKm < 100 && (
+                  <Button variant="outline" onClick={() => setRadiusKm(
+                    RADII_KM.find((value) => value > radiusKm) ?? 100
+                  )}>
+                    {th ? "ขยายรัศมีค้นหา" : "Expand search radius"}
+                  </Button>
+                )}
+              </div>
             )}
             <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {places.map((place) => (
@@ -225,14 +249,14 @@ const MapView = ({
                 </li>
               ))}
             </ul>
-            <p className="text-xs text-muted-foreground">
-              {th
-                ? "ใช้ตำแหน่งเพื่อค้นหาเท่านั้น ไม่บันทึกลงฐานข้อมูลผู้ใช้ (ผู้ให้บริการอาจมีบันทึกคำขอ)"
-                : "Used only for nearby search, not saved to a user database (the service provider may log requests)."}
-            </p>
           </div>
         )
-      )}
+      ))}
+      <p className="text-xs text-muted-foreground">
+        {th
+          ? "ใช้ตำแหน่งเพื่อค้นหาเท่านั้น ไม่บันทึกลงฐานข้อมูลผู้ใช้ (ผู้ให้บริการอาจมีบันทึกคำขอ)"
+          : "Used only for nearby search, not saved to a user database (the service provider may log requests)."}
+      </p>
     </section>
   );
 };

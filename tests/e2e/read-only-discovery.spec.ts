@@ -433,17 +433,56 @@ test('legacy Explore route navigates to Discover and preserves query', async ({ 
 
 test('map uses Railway places and requests consent for real near-me search', async ({ page, context }) => {
   await context.grantPermissions(['geolocation']);
-  await context.setGeolocation({ latitude: 18.59, longitude: 98.49 });
-  await page.route('**/api/places/nearby?**', route => route.fulfill({ json: {
-    attractions: [{ ...place, distanceKm: 0.02 }],
-    center: { lat: 18.59, lng: 98.49 }, radiusKm: 25,
-  } }));
+  await context.setGeolocation({ latitude: 18.590321, longitude: 98.48978 });
+  const nearbyRequests: URL[] = [];
+  await page.route('**/api/places/nearby?**', route => {
+    nearbyRequests.push(new URL(route.request().url()));
+    return route.fulfill({ json: {
+      attractions: [{ ...place, distanceKm: 0.02 }],
+      center: { lat: 18.59, lng: 98.49 }, radiusKm: 25,
+    } });
+  });
   await page.goto('/discover?mode=map');
   await expect(page.getByTestId('real-attractions-map')).toBeVisible();
-  await expect(page.getByText('Doi Inthanon').first()).toBeVisible();
+  await expect(page.getByText('Doi Inthanon')).toHaveCount(0);
+  await expect(page.locator('.leaflet-container')).toHaveCount(0);
+  expect(nearbyRequests).toHaveLength(0);
   await page.getByRole('button', { name: /Find near me|ค้นหาใกล้ฉัน/ }).click();
   await expect(page.getByText(/0\.0 km/).first()).toBeVisible();
+  await expect(page.locator('.leaflet-container')).toBeVisible();
   await expect(page.getByText('Phi Phi Islands')).toHaveCount(0);
+  expect(nearbyRequests).toHaveLength(1);
+  expect(nearbyRequests[0].searchParams.get('lat')).toBe('18.59');
+  expect(nearbyRequests[0].searchParams.get('lng')).toBe('98.49');
+});
+
+test('denied nearby permission does not send coordinates and full map is an explicit fallback', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let nearbyRequests = 0;
+  let catalogueRequests = 0;
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith('/api/places/nearby')) nearbyRequests++;
+    if (path.endsWith('/api/places')) catalogueRequests++;
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.geolocation, 'getCurrentPosition', {
+      configurable: true,
+      value: (_success: PositionCallback, failure: PositionErrorCallback) => failure({
+        code: 1, message: 'Denied', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3,
+      }),
+    });
+  });
+  await page.goto('/discover?mode=map');
+  await page.getByRole('button', { name: 'Find near me' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Location permission was denied.');
+  await expect(page.locator('.leaflet-container')).toHaveCount(0);
+  expect(catalogueRequests).toBe(0);
+  expect(nearbyRequests).toBe(0);
+  await page.getByRole('button', { name: 'Browse full map' }).click();
+  await expect(page.getByRole('link', { name: 'Doi Inthanon' })).toBeVisible();
+  expect(catalogueRequests).toBeGreaterThan(0);
+  expect(nearbyRequests).toBe(0);
 });
 
 test('legacy map loads all pages while search and categories use explicit pagination', async ({ page }) => {
@@ -470,6 +509,7 @@ test('legacy map loads all pages while search and categories use explicit pagina
     } });
   });
   await page.goto('/discover?mode=map');
+  await page.getByRole('button', { name: /Browse full map|ดูแผนที่ทั้งหมด/ }).click();
   await expect(page.locator('[data-testid="real-attractions-map"] li')).toHaveCount(125);
   expect(requestedPages).toContain(2);
   expect(requestedPages).toContain(3);
