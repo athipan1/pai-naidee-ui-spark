@@ -8,12 +8,14 @@ import APIErrorDisplay from "@/components/common/APIErrorDisplay";
 import OptimizedImage from "@/components/common/OptimizedImage";
 import SupabaseSetupGuide from "@/components/common/SupabaseSetupGuide";
 import { useAttractions } from "@/shared/hooks/useAttractionQueries";
-import { MapPin, Star, ArrowRight, Compass, Sparkles } from "lucide-react";
+import { MapPin, Star, ArrowRight, Compass, Route, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getThailandPlaceImage } from "@/shared/data/thailandPlaceImages";
 import { isDevelopment } from "@/shared/utils/devUtils";
 import { splitHomeAttractions } from "@/shared/utils/uniqueAttractions";
 import { uniqueAttractionsById } from '@/shared/utils/uniqueAttractions';
+
+const KANCHANABURI_TRIP_URL = "/trips/kanchanaburi-2-days";
 
 interface IndexProps {
   currentLanguage: "th" | "en";
@@ -22,6 +24,7 @@ interface IndexProps {
 
 const Index = ({ currentLanguage, onLanguageChange }: IndexProps) => {
   const navigate = useNavigate();
+  const th = currentLanguage === "th";
   const [favorites, setFavorites] = useState<string[]>([]);
 
   // Try to fetch real data first, fallback to mock data
@@ -114,18 +117,37 @@ const Index = ({ currentLanguage, onLanguageChange }: IndexProps) => {
           onSearch={handleSearch}
         />
 
-        <section className="border-b border-border/30 bg-card/30 py-6" aria-label={currentLanguage === "th" ? "เริ่มต้นท่องเที่ยว" : "Start exploring"}>
-          <div className="container mx-auto flex flex-col gap-4 px-4 sm:flex-row sm:items-center sm:justify-between lg:pr-20">
-            <div>
-              <h2 className="text-xl font-bold">{currentLanguage === "th" ? "เริ่มต้นทริปที่ใช่สำหรับคุณ" : "Find your next memorable trip"}</h2>
-              <p className="mt-1 text-sm text-muted-foreground">{currentLanguage === "th" ? "ดูสถานที่แนะนำที่นี่ หรือไปหน้าสำรวจเพื่อค้นหา กรอง และดูแผนที่อย่างละเอียด" : "Browse highlights here, or use Discover for detailed search, filters, and maps."}</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={() => navigate("/discover")} variant="outline"><Compass className="mr-2 h-4 w-4" />{currentLanguage === "th" ? "สำรวจทั้งหมด" : "Explore all"}</Button>
-              <Button onClick={() => navigate("/trip-planner")}><Sparkles className="mr-2 h-4 w-4" />{currentLanguage === "th" ? "AI วางแผนเที่ยว" : "AI Trip Planner"}</Button>
-            </div>
+        <nav
+          aria-label={th ? "ทางลัดวางแผนเที่ยว" : "Travel planning shortcuts"}
+          className="border-b border-border/40 bg-card/30 py-4"
+        >
+          <div className="container mx-auto grid grid-cols-2 gap-2 px-4 sm:flex sm:flex-wrap sm:items-center lg:pr-20">
+            <Button asChild className="min-h-11 px-2 sm:px-4">
+              <a href={KANCHANABURI_TRIP_URL} hrefLang="th">
+                <Route aria-hidden="true" />
+                {th ? "ดูแพลนเที่ยว" : "See trip plans"}
+              </a>
+            </Button>
+            <Button asChild variant="outline" className="min-h-11 px-2 sm:px-4">
+              <Link to="/discover?mode=map">
+                <MapPin aria-hidden="true" />
+                {th ? "เที่ยวใกล้ฉัน" : "Explore nearby"}
+              </Link>
+            </Button>
+            <Button asChild variant="ghost" className="min-h-11 px-2 sm:px-4">
+              <Link to="/discover">
+                <Compass aria-hidden="true" />
+                {th ? "สำรวจทั้งหมด" : "Explore all"}
+              </Link>
+            </Button>
+            <Button asChild variant="ghost" className="min-h-11 px-2 sm:px-4">
+              <Link to="/trip-planner">
+                <Sparkles aria-hidden="true" />
+                {th ? "AI วางแผนเที่ยว" : "AI Trip Planner"}
+              </Link>
+            </Button>
           </div>
-        </section>
+        </nav>
 
         {/* Enhanced Trending Destinations Section */}
         {(
@@ -222,6 +244,28 @@ const Index = ({ currentLanguage, onLanguageChange }: IndexProps) => {
                 <ArrowRight className="w-4 h-4" />
               </Button>
             </div>
+
+            <a
+              href={KANCHANABURI_TRIP_URL}
+              hrefLang="th"
+              className="group mb-6 flex items-center gap-3 rounded-2xl border border-primary/20 bg-primary/5 p-3 transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:gap-4 sm:p-5"
+            >
+              <span className="hidden shrink-0 rounded-xl bg-primary/10 p-3 text-primary sm:inline-flex">
+                <Route aria-hidden="true" className="h-6 w-6" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-primary">
+                  {th ? "แพลนเที่ยวแนะนำ" : "Featured itinerary · Thai"}
+                </p>
+                <h3 className="mt-1 text-lg font-bold sm:text-xl">
+                  {th ? "เที่ยวกาญจนบุรี 2 วัน 1 คืน ขับรถเอง" : "Kanchanaburi in 2 days: self-drive itinerary"}
+                </h3>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {th ? "ดูจุดแวะและเปิดแผนที่นำทางได้เลย" : "Explore the stops and open the driving directions."}
+                </p>
+              </div>
+              <ArrowRight aria-hidden="true" className="h-5 w-5 shrink-0 text-primary" />
+            </a>
 
             <div 
               className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-6 lg:gap-8"

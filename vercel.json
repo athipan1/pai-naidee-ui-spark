@@ -33,6 +33,10 @@
       "dest": "/sw.js"
     },
     {
+      "src": "/trips/kanchanaburi-2-days/?$",
+      "dest": "/trips/kanchanaburi-2-days.html"
+    },
+    {
       "handle": "filesystem"
     },
     {

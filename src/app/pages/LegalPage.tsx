@@ -17,7 +17,7 @@ export default function LegalPage({ kind }: Props) {
     </header>
     <main id="main-content" className="mx-auto max-w-3xl space-y-6 px-5 py-10 leading-7">
       <h1 className="text-3xl font-bold">{privacy ? 'นโยบายความเป็นส่วนตัว (Privacy Policy)' : 'ข้อกำหนดการใช้งาน (Terms of Use)'}</h1>
-      <p className="text-sm text-muted-foreground">ผู้ให้บริการ: โครงการ PaiNaiDee (ไปไหนดี) · ปรับปรุงล่าสุด 3 พฤศจิกายน 2569</p>
+      <p className="text-sm text-muted-foreground">ผู้ให้บริการ: โครงการ PaiNaiDee (ไปไหนดี) · ปรับปรุงล่าสุด {privacy ? '3 ธันวาคม 2569' : '3 พฤศจิกายน 2569'}</p>
       {privacy ? <>
         <section><h2 className="text-xl font-semibold">1. ข้อมูลที่ใช้ในการให้บริการ</h2>
           <p>เมื่อค้นหาสถานที่หรือขอให้ AI วางแผนเที่ยว เว็บไซต์ประมวลผลข้อความที่ส่ง จังหวัด จำนวนวัน งบประมาณ รูปแบบการเดินทาง และข้อมูลสถานที่ที่เกี่ยวข้อง ระบบโฮสต์และ API อาจประมวลผลข้อมูลทางเทคนิค เช่น IP address, เวลาคำขอ, บันทึกข้อผิดพลาด และข้อมูลเบราว์เซอร์เพื่อความปลอดภัยและการแก้ปัญหา โปรดอย่าส่งข้อมูลส่วนบุคคลที่อ่อนไหวในข้อความถึง AI</p></section>
@@ -26,7 +26,9 @@ export default function LegalPage({ kind }: Props) {
           <p>ดู <a className="underline" href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">นโยบายความเป็นส่วนตัวของ Google</a> และ <a className="underline" href="https://openrouter.ai/privacy" target="_blank" rel="noopener noreferrer">นโยบายของ OpenRouter</a></p></section>
         <section><h2 className="text-xl font-semibold">3. การจัดเก็บและระยะเวลา</h2>
           <p>ผลลัพธ์จาก Google Places ใช้สำหรับคำขอแผนเที่ยวขณะนั้น ไม่จัดเก็บเนื้อหาสถานที่จาก Google ไว้ถาวร (ยกเว้น Place ID ที่เงื่อนไข Google อนุญาต) ประวัติแชตของหน้าวางแผนเที่ยวถูกเก็บในหน่วยความจำของหน้าเว็บระหว่างที่ใช้งานในแท็บนั้น บันทึกการทำงานของระบบอาจถูกเก็บโดยผู้ให้บริการโฮสต์ตามการตั้งค่าและข้อกำหนดของแต่ละบริการ</p></section>
-        <section><h2 className="text-xl font-semibold">4. สิทธิและการติดต่อ</h2>
+        <section><h2 className="text-xl font-semibold">4. การนับการใช้งานหน้าแพลนเที่ยว</h2>
+          <p>เมื่อเปิดใช้การวัดผล เว็บไซต์จะนับการเปิดหน้าแพลนกาญจนบุรี การกดดูเส้นทาง และการกดดูสถานที่ ภาพรวมแยกตามวันและกลุ่มช่องทาง เช่น การค้นหาหรือโซเชียล การนับนี้ไม่ใช้คุกกี้หรือรหัสผู้ใช้ และไม่เก็บ URL ต้นทางเต็มหรือพิกัดไว้กับสถิติ เว็บไซต์จะไม่นับหากเบราว์เซอร์ส่งสัญญาณ Global Privacy Control หรือ Do Not Track</p></section>
+        <section><h2 className="text-xl font-semibold">5. สิทธิและการติดต่อ</h2>
           <p>หากต้องการสอบถามเกี่ยวกับข้อมูล การแก้ไขหรือลบข้อมูล โปรดเริ่มติดต่อผู้ดูแลผ่าน <a className="underline" href={supportUrl} target="_blank" rel="noopener noreferrer">ช่องทางแจ้งปัญหา PaiNaiDee</a> โดยไม่เผยแพร่ข้อมูลส่วนบุคคลหรือข้อมูลอ่อนไหวใน Issue สาธารณะ ผู้ดูแลจะประสานช่องทางส่วนตัวสำหรับเรื่องที่ต้องยืนยันตัวตน</p></section>
       </> : <>
         <section><h2 className="text-xl font-semibold">1. การใช้งานเว็บไซต์</h2>
