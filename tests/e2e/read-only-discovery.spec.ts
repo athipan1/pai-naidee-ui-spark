@@ -435,12 +435,20 @@ test('nearby results show photo cards only after location consent', async ({ pag
   await page.setViewportSize({ width: 390, height: 844 });
   await context.grantPermissions(['geolocation']);
   await context.setGeolocation({ latitude: 18.590321, longitude: 98.48978 });
+  const photo = 'https://images.example.test/verified-nearby-photo.jpg';
+  const credit = {
+    url: photo, photographer: 'Fixture photographer', licenseName: 'CC BY 4.0',
+    sourcePage: 'https://images.example.test/source', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+  };
+  await page.route(photo, route => route.fulfill({
+    path: join(process.cwd(), 'public/trips/kanchanaburi-bridge.jpg'), contentType: 'image/jpeg',
+  }));
   const nearbyRequests: URL[] = [];
   await page.route('**/api/places/nearby?**', route => {
     nearbyRequests.push(new URL(route.request().url()));
     return route.fulfill({ json: {
       attractions: [
-        { ...place, image: '/trips/kanchanaburi-bridge.jpg', distanceKm: 0.02 },
+        { ...place, image: photo, images: [photo], mediaCredits: [credit], distanceKm: 0.02 },
         { ...place, id: 'next-place', name: 'Next closest place', image: '', distanceKm: 1.2 },
       ],
       center: { lat: 18.59, lng: 98.49 }, radiusKm: 25,
@@ -456,9 +464,12 @@ test('nearby results show photo cards only after location consent', async ({ pag
   await expect(cards.getByRole('heading')).toHaveText(['Doi Inthanon', 'Next closest place']);
   const image = cards.getByRole('img', { name: 'Doi Inthanon' });
   await expect(image).toBeVisible();
+  await expect(image).toHaveAttribute('src', photo);
+  await expect(cards.getByRole('link', { name: /Fixture photographer/ })).toHaveAttribute('href', credit.sourcePage);
   await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await expect(cards.getByText(/0\.0 km/)).toBeVisible();
-  await expect(cards.getByText('Image unavailable')).toBeVisible();
+  const missingPhotoCard = cards.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Next closest place' }) });
+  await expect(missingPhotoCard.getByText('Image unavailable')).toBeVisible();
   await expect(cards.getByRole('link', { name: 'Doi Inthanon' })).toHaveAttribute('href', '/attraction/railway-test-1');
   await expect(page.locator('.leaflet-container')).toHaveCount(0);
   await expect(page.getByText('Phi Phi Islands')).toHaveCount(0);
