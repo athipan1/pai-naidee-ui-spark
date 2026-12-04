@@ -431,19 +431,90 @@ test('legacy Explore route navigates to Discover and preserves query', async ({ 
   await expect(page.getByText('Doi Inthanon').first()).toBeVisible();
 });
 
-test('map uses Railway places and requests consent for real near-me search', async ({ page, context }) => {
+test('nearby results show photo cards only after location consent', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await context.grantPermissions(['geolocation']);
-  await context.setGeolocation({ latitude: 18.59, longitude: 98.49 });
-  await page.route('**/api/places/nearby?**', route => route.fulfill({ json: {
-    attractions: [{ ...place, distanceKm: 0.02 }],
-    center: { lat: 18.59, lng: 98.49 }, radiusKm: 25,
-  } }));
+  await context.setGeolocation({ latitude: 18.590321, longitude: 98.48978 });
+  const photo = 'https://images.example.test/verified-nearby-photo.jpg';
+  const credit = {
+    url: photo, photographer: 'Fixture photographer', licenseName: 'CC BY 4.0',
+    sourcePage: 'https://images.example.test/source', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+  };
+  await page.route(photo, route => route.fulfill({
+    path: join(process.cwd(), 'public/trips/kanchanaburi-bridge.jpg'), contentType: 'image/jpeg',
+  }));
+  const nearbyRequests: URL[] = [];
+  await page.route('**/api/places/nearby?**', route => {
+    nearbyRequests.push(new URL(route.request().url()));
+    return route.fulfill({ json: {
+      attractions: [
+        { ...place, image: photo, images: [photo], mediaCredits: [credit], distanceKm: 0.02 },
+        { ...place, id: 'next-place', name: 'Next closest place', image: '', distanceKm: 1.2 },
+      ],
+      center: { lat: 18.59, lng: 98.49 }, radiusKm: 25,
+    } });
+  });
   await page.goto('/discover?mode=map');
-  await expect(page.getByTestId('real-attractions-map')).toBeVisible();
-  await expect(page.getByText('Doi Inthanon').first()).toBeVisible();
+  const nearbyPanel = page.getByTestId('real-attractions-map');
+  await expect(nearbyPanel).toBeVisible();
+  await expect(nearbyPanel.getByRole('heading', { name: 'Explore nearby places' })).toBeVisible();
+  await expect(nearbyPanel.getByLabel('Radius')).toHaveValue('25');
+  await expect(nearbyPanel.getByText('Find near me and allow location access to see places within your chosen radius.')).toHaveCount(0);
+  await expect(page.getByText('Doi Inthanon')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Browse full map' })).toHaveCount(0);
+  await expect(page.locator('.leaflet-container')).toHaveCount(0);
+  expect(nearbyRequests).toHaveLength(0);
   await page.getByRole('button', { name: /Find near me|ค้นหาใกล้ฉัน/ }).click();
-  await expect(page.getByText(/0\.0 km/).first()).toBeVisible();
+  const cards = page.getByTestId('nearby-photo-cards');
+  await expect(cards.getByRole('heading')).toHaveText(['Doi Inthanon', 'Next closest place']);
+  for (const copy of [/2 catalogued places within/, 'Nearest first • Approximate straight-line distance']) {
+    await expect(page.getByText(copy)).toHaveClass('sr-only');
+    await expect(page.getByText(copy)).toHaveCSS('width', '1px');
+  }
+  const image = cards.getByRole('img', { name: 'Doi Inthanon' });
+  await expect(image).toBeVisible();
+  await expect(image).toHaveAttribute('src', photo);
+  await expect(cards.getByRole('link', { name: /Fixture photographer/ })).toHaveAttribute('href', credit.sourcePage);
+  await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect(cards.getByText(/0\.0 km/)).toBeVisible();
+  const missingPhotoCard = cards.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Next closest place' }) });
+  await expect(missingPhotoCard.getByText('Image unavailable')).toBeVisible();
+  await expect(cards.getByRole('link', { name: 'Doi Inthanon' })).toHaveAttribute('href', '/attraction/railway-test-1');
+  await expect(page.locator('.leaflet-container')).toHaveCount(0);
   await expect(page.getByText('Phi Phi Islands')).toHaveCount(0);
+  expect(nearbyRequests).toHaveLength(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  expect(nearbyRequests[0].searchParams.get('lat')).toBe('18.59');
+  expect(nearbyRequests[0].searchParams.get('lng')).toBe('98.49');
+});
+
+test('denied nearby permission does not send coordinates or show the nationwide map', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let nearbyRequests = 0;
+  let catalogueRequests = 0;
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith('/api/places/nearby')) nearbyRequests++;
+    if (path.endsWith('/api/places')) catalogueRequests++;
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.geolocation, 'getCurrentPosition', {
+      configurable: true,
+      value: (_success: PositionCallback, failure: PositionErrorCallback) => failure({
+        code: 1, message: 'Denied', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3,
+      }),
+    });
+  });
+  await page.goto('/discover?mode=map');
+  await page.getByRole('button', { name: 'Find near me' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Location permission was denied.');
+  await expect(page.locator('.leaflet-container')).toHaveCount(0);
+  expect(catalogueRequests).toBe(0);
+  expect(nearbyRequests).toBe(0);
+  await expect(page.getByRole('button', { name: 'Browse full map' })).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Search', exact: true }).click();
+  await expect(page.getByRole('tab', { name: 'Search', exact: true })).toHaveAttribute('aria-selected', 'true');
+  expect(nearbyRequests).toBe(0);
 });
 
 test('legacy map loads all pages while search and categories use explicit pagination', async ({ page }) => {
@@ -469,7 +540,7 @@ test('legacy map loads all pages while search and categories use explicit pagina
       page: currentPage, limit: requestedLimit,
     } });
   });
-  await page.goto('/discover?mode=map');
+  await page.goto('/discover?mode=map&id=railway-page-125');
   await expect(page.locator('[data-testid="real-attractions-map"] li')).toHaveCount(125);
   expect(requestedPages).toContain(2);
   expect(requestedPages).toContain(3);
