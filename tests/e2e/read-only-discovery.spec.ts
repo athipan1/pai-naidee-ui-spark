@@ -431,14 +431,18 @@ test('legacy Explore route navigates to Discover and preserves query', async ({ 
   await expect(page.getByText('Doi Inthanon').first()).toBeVisible();
 });
 
-test('map uses Railway places and requests consent for real near-me search', async ({ page, context }) => {
+test('nearby results show photo cards only after location consent', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await context.grantPermissions(['geolocation']);
   await context.setGeolocation({ latitude: 18.590321, longitude: 98.48978 });
   const nearbyRequests: URL[] = [];
   await page.route('**/api/places/nearby?**', route => {
     nearbyRequests.push(new URL(route.request().url()));
     return route.fulfill({ json: {
-      attractions: [{ ...place, distanceKm: 0.02 }],
+      attractions: [
+        { ...place, image: '/trips/kanchanaburi-bridge.jpg', distanceKm: 0.02 },
+        { ...place, id: 'next-place', name: 'Next closest place', image: '', distanceKm: 1.2 },
+      ],
       center: { lat: 18.59, lng: 98.49 }, radiusKm: 25,
     } });
   });
@@ -448,10 +452,18 @@ test('map uses Railway places and requests consent for real near-me search', asy
   await expect(page.locator('.leaflet-container')).toHaveCount(0);
   expect(nearbyRequests).toHaveLength(0);
   await page.getByRole('button', { name: /Find near me|ค้นหาใกล้ฉัน/ }).click();
-  await expect(page.getByText(/0\.0 km/).first()).toBeVisible();
-  await expect(page.locator('.leaflet-container')).toBeVisible();
+  const cards = page.getByTestId('nearby-photo-cards');
+  await expect(cards.getByRole('heading')).toHaveText(['Doi Inthanon', 'Next closest place']);
+  const image = cards.getByRole('img', { name: 'Doi Inthanon' });
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect(cards.getByText(/0\.0 km/)).toBeVisible();
+  await expect(cards.getByText('Image unavailable')).toBeVisible();
+  await expect(cards.getByRole('link', { name: 'Doi Inthanon' })).toHaveAttribute('href', '/attraction/railway-test-1');
+  await expect(page.locator('.leaflet-container')).toHaveCount(0);
   await expect(page.getByText('Phi Phi Islands')).toHaveCount(0);
   expect(nearbyRequests).toHaveLength(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   expect(nearbyRequests[0].searchParams.get('lat')).toBe('18.59');
   expect(nearbyRequests[0].searchParams.get('lng')).toBe('98.49');
 });
