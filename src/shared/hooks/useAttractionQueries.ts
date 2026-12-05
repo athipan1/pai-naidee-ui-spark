@@ -110,6 +110,8 @@ export const useNearbyAttractions = (location: { lat: number; lng: number } | nu
     },
     enabled: !!location,
     staleTime: excludeId ? 30_000 : 0,
+    // Return from a place detail using the existing Nearby result, when cached.
+    refetchOnMount: Boolean(excludeId),
     refetchInterval: excludeId ? false : 30_000,
     retry: (count, error) => !(error instanceof RateLimitError) && count < 1,
   });

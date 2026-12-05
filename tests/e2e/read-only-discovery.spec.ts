@@ -456,7 +456,7 @@ test('nearby results show photo cards only after location consent', async ({ pag
   const nearbyRequests: URL[] = [];
   await page.route('**/api/places/nearby?**', route => {
     const requestUrl = new URL(route.request().url());
-    nearbyRequests.push(requestUrl);
+    if (!requestUrl.searchParams.has('excludeId')) nearbyRequests.push(requestUrl);
     return route.fulfill({ json: {
       attractions: [
         { ...place, image: photo, images: [photo], mediaCredits: [credit], distanceKm: 0.02 },
@@ -516,6 +516,19 @@ test('nearby results show photo cards only after location consent', async ({ pag
   await image.click();
   await expect(page).toHaveURL(/\/attraction\/railway-test-1$/);
   await expect(page.getByRole('heading', { name: 'Doi Inthanon', level: 1 })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page).toHaveURL(/\/discover\?mode=map$/);
+  await expect(nearbyPanel.getByLabel('Radius')).toHaveValue('10');
+  await expect(cards.getByRole('heading')).toHaveText(['Doi Inthanon', 'Next closest place']);
+  await expect(page.locator('html')).toHaveAttribute('data-location-requests', '1');
+  expect(nearbyRequests.map(url => url.searchParams.get('radiusKm'))).toEqual(['5', '10']);
+
+  await page.reload();
+  await expect(nearbyPanel.getByLabel('Radius')).toHaveValue('25');
+  await expect(cards).toHaveCount(0);
+  await expect(page.locator('html')).not.toHaveAttribute('data-location-requests', /.+/);
+  expect(nearbyRequests).toHaveLength(2);
 });
 
 test('denied nearby permission does not send coordinates or show the nationwide map', async ({ page }) => {
