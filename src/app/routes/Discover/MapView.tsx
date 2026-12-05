@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Loader2, LocateFixed, MapPin, RefreshCw } from "lucide-react";
-import { Link } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import OptimizedImage from "@/components/common/OptimizedImage";
 import {
@@ -13,6 +14,11 @@ import ResultsMap, { hasValidCoordinates, THAILAND_CENTER } from "./ResultsMap";
 
 const RADII_KM = [5, 10, 25, 50, 100] as const;
 
+type NearbyVisit = {
+  location: { lat: number; lng: number };
+  radiusKm: number;
+};
+
 interface MapViewProps {
   currentLanguage: "th" | "en";
   selectedAttractionId?: string;
@@ -24,13 +30,20 @@ const MapView = ({
   selectedAttractionId,
   filters,
 }: MapViewProps) => {
-  const [location, setLocation] = useState<{ lat: number; lng: number } | null>(
-    null
+  const queryClient = useQueryClient();
+  const route = useLocation();
+  // Only restore this history entry; the cache is in memory in this tab.
+  const visitKey = ["nearby-return", route.key] as const;
+  const [previousVisit] = useState(() =>
+    queryClient.getQueryData<NearbyVisit>(visitKey)
   );
-  const [radiusKm, setRadiusKm] = useState(25);
+  const [location, setLocation] = useState<NearbyVisit["location"] | null>(
+    previousVisit?.location ?? null
+  );
+  const [radiusKm, setRadiusKm] = useState(previousVisit?.radiusKm ?? 25);
   const [locationError, setLocationError] = useState("");
   const [locating, setLocating] = useState(false);
-  const [showNearby, setShowNearby] = useState(false);
+  const [showNearby, setShowNearby] = useState(Boolean(previousVisit));
   // A requested place deep link must stay usable without location permission.
   const showCatalogue = !showNearby && Boolean(selectedAttractionId);
   const hasMapResults = showNearby || showCatalogue;
@@ -266,6 +279,13 @@ const MapView = ({
                         <Link
                           to={`/attraction/${encodeURIComponent(place.id)}`}
                           aria-label={name}
+                          onClick={(event) => {
+                            if (location && !event.defaultPrevented &&
+                                event.button === 0 && !event.metaKey && !event.ctrlKey &&
+                                !event.shiftKey && !event.altKey) {
+                              queryClient.setQueryData<NearbyVisit>(visitKey, { location, radiusKm });
+                            }
+                          }}
                           className="group block focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                         >
                           <OptimizedImage
