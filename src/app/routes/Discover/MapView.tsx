@@ -263,7 +263,11 @@ const MapView = ({
                         key={place.id}
                         className="overflow-hidden rounded-xl border bg-card text-card-foreground"
                       >
-                        <div className="relative">
+                        <Link
+                          to={`/attraction/${encodeURIComponent(place.id)}`}
+                          aria-label={name}
+                          className="group block focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                        >
                           <OptimizedImage
                             src={photo}
                             alt={name}
@@ -277,39 +281,34 @@ const MapView = ({
                               th ? "รูปภาพไม่พร้อมใช้งาน" : "Image unavailable"
                             }
                           />
-                          {credit && (
-                            <a
-                              href={credit.sourcePage}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="absolute right-2 top-2 max-w-[85%] truncate rounded bg-black/80 px-2 py-1 text-xs text-white underline"
-                            >
-                              © {credit.photographer} · {credit.licenseName}
-                            </a>
-                          )}
-                        </div>
-                        <div className="flex items-start justify-between gap-3 p-3">
-                          <div className="min-w-0">
-                            <h3 className="font-semibold">
-                              <Link
-                                className="inline-flex min-h-11 items-center hover:underline focus-visible:underline"
-                                to={`/attraction/${encodeURIComponent(place.id)}`}
-                              >
+                          <div className="flex items-start justify-between gap-3 p-3">
+                            <div className="min-w-0">
+                              <h3 className="flex min-h-11 items-center font-semibold group-hover:underline group-focus-visible:underline">
                                 {name}
-                              </Link>
-                            </h3>
-                            <p className="text-sm text-muted-foreground">
-                              {localizedProvince(place, currentLanguage)}
-                            </p>
+                              </h3>
+                              <p className="text-sm text-muted-foreground">
+                                {localizedProvince(place, currentLanguage)}
+                              </p>
+                            </div>
+                            {typeof distance === "number" &&
+                              Number.isFinite(distance) && (
+                                <span className="mt-2 shrink-0 rounded-full bg-muted px-2 py-1 text-xs font-medium">
+                                  {th ? "ประมาณ " : "About "}
+                                  {distance.toFixed(1)} {th ? "กม." : "km"}
+                                </span>
+                              )}
                           </div>
-                          {typeof distance === "number" &&
-                            Number.isFinite(distance) && (
-                              <span className="mt-2 shrink-0 rounded-full bg-muted px-2 py-1 text-xs font-medium">
-                                {th ? "ประมาณ " : "About "}
-                                {distance.toFixed(1)} {th ? "กม." : "km"}
-                              </span>
-                            )}
-                        </div>
+                        </Link>
+                        {credit && (
+                          <a
+                            href={credit.sourcePage}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block border-t px-3 py-2 text-xs text-muted-foreground underline hover:text-foreground focus-visible:text-foreground [overflow-wrap:anywhere]"
+                          >
+                            © {credit.photographer} · {credit.licenseName}
+                          </a>
+                        )}
                       </li>
                     );
                   })}

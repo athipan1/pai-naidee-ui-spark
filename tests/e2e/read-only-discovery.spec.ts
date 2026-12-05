@@ -486,7 +486,14 @@ test('nearby results show photo cards only after location consent', async ({ pag
   const image = cards.getByRole('img', { name: 'Doi Inthanon' });
   await expect(image).toBeVisible();
   await expect(image).toHaveAttribute('src', photo);
-  await expect(cards.getByRole('link', { name: /Fixture photographer/ })).toHaveAttribute('href', credit.sourcePage);
+  const photoCredit = cards.getByRole('link', { name: /Fixture photographer.*CC BY 4.0/ });
+  await expect(photoCredit).toBeVisible();
+  await expect(photoCredit).toHaveAttribute('href', credit.sourcePage);
+  // The credit belongs to the card, but must not obscure any part of its photo.
+  await expect.poll(async () => {
+    const [imageBox, creditBox] = await Promise.all([image.boundingBox(), photoCredit.boundingBox()]);
+    return Boolean(imageBox && creditBox && creditBox.y >= imageBox.y + imageBox.height);
+  }).toBe(true);
   await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await expect(cards.getByText(/0\.0 km/)).toBeVisible();
   const missingPhotoCard = cards.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Next closest place' }) });
@@ -505,6 +512,10 @@ test('nearby results show photo cards only after location consent', async ({ pag
   await expect.poll(() => nearbyRequests.map(url => url.searchParams.get('radiusKm'))).toEqual(['5', '10']);
   await expect(page.getByText(/2 catalogued places within 10 km/)).toHaveCount(1);
   await expect(page.locator('html')).toHaveAttribute('data-location-requests', '1');
+
+  await image.click();
+  await expect(page).toHaveURL(/\/attraction\/railway-test-1$/);
+  await expect(page.getByRole('heading', { name: 'Doi Inthanon', level: 1 })).toBeVisible();
 });
 
 test('denied nearby permission does not send coordinates or show the nationwide map', async ({ page }) => {
