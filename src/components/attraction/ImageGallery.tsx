@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Images, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeft, ArrowRight, ZoomIn, ZoomOut } from "lucide-react";
 import {
   Carousel,
   CarouselContent,
@@ -120,22 +120,12 @@ export default function ImageGallery({
               ))}
             </CarouselContent>
           </Carousel>
-          <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between gap-2">
-            <span
-              className="rounded-full bg-background/95 px-3 py-2 text-sm font-medium tabular-nums"
-              aria-live="polite"
-            >
-              {index + 1} / {images.length}
-            </span>
-            <Button
-              variant="secondary"
-              className="min-h-[44px] rounded-full shadow"
-              onClick={() => setOpen(true)}
-            >
-              <Images aria-hidden="true" className="mr-2 h-4 w-4" />
-              {th ? "ดูรูปทั้งหมด" : "All photos"}
-            </Button>
-          </div>
+          <span
+            className="pointer-events-none absolute bottom-4 left-4 rounded-full bg-background/95 px-3 py-2 text-sm font-medium tabular-nums"
+            aria-live="polite"
+          >
+            {index + 1} / {images.length}
+          </span>
         </div>
         {images.length >= 3 && (
           <div className="hidden min-h-0 grid-rows-2 gap-3 lg:grid">

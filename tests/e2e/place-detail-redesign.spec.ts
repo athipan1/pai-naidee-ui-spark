@@ -16,6 +16,7 @@ for (const width of [320, 375, 390, 430, 768, 1024, 1440]) {
       .getByRole("img", { name: `${place.nameLocal} · ภาพ 1`, exact: true })
       .first();
     await expect(hero).toBeVisible();
+    await expect(page.getByRole("button", { name: /ดูรูปทั้งหมด|All photos/ })).toHaveCount(0);
     await expect(hero).toHaveAttribute("src", primary);
     await expect
       .poll(() =>
@@ -65,7 +66,8 @@ test("gallery keyboard, zoom, focus return, save, share, map, planner and histor
   });
   await page.goto("/attraction/" + place.id);
   await page.getByRole("button", { name: "เลือกภาพ 2", exact: true }).click();
-  await page.getByRole("button", { name: "ดูรูปทั้งหมด" }).click();
+  await page.getByRole("region", { name: "รูปสถานที่" })
+    .getByRole("button", { name: `${place.nameLocal} · ภาพ 2`, exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog.locator("img[alt]")).toHaveAttribute("src", photos[1]);
@@ -167,7 +169,9 @@ test("touch fullscreen swipe and focus trap", async ({ browser }) => {
   const page = await context.newPage();
   await mock(page);
   await page.goto("http://127.0.0.1:4173/attraction/" + place.id);
-  await page.getByRole("button", { name: "ดูรูปทั้งหมด" }).tap();
+  await expect(page.getByRole("button", { name: "ดูรูปทั้งหมด" })).toHaveCount(0);
+  await page.getByRole("region", { name: "รูปสถานที่" })
+    .getByRole("button", { name: `${place.nameLocal} · ภาพ 1`, exact: true }).tap();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   const viewport = dialog.locator(".overflow-auto");
