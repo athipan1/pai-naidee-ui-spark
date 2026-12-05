@@ -512,6 +512,10 @@ test('nearby results show photo cards only after location consent', async ({ pag
   await expect.poll(() => nearbyRequests.map(url => url.searchParams.get('radiusKm'))).toEqual(['5', '10']);
   await expect(page.getByText(/2 catalogued places within 10 km/)).toHaveCount(1);
   await expect(page.locator('html')).toHaveAttribute('data-location-requests', '1');
+
+  await image.click();
+  await expect(page).toHaveURL(/\/attraction\/railway-test-1$/);
+  await expect(page.getByRole('heading', { name: 'Doi Inthanon', level: 1 })).toBeVisible();
 });
 
 test('denied nearby permission does not send coordinates or show the nationwide map', async ({ page }) => {

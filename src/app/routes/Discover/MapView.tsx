@@ -263,41 +263,42 @@ const MapView = ({
                         key={place.id}
                         className="overflow-hidden rounded-xl border bg-card text-card-foreground"
                       >
-                        <OptimizedImage
-                          src={photo}
-                          alt={name}
-                          width={640}
-                          height={360}
-                          loading="lazy"
-                          sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw"
-                          cmsMaxWidth={640}
-                          className="aspect-video w-full overflow-hidden bg-muted [&_img]:h-full [&_img]:w-full [&_img]:object-cover"
-                          unavailableLabel={
-                            th ? "รูปภาพไม่พร้อมใช้งาน" : "Image unavailable"
-                          }
-                        />
-                        <div className="flex items-start justify-between gap-3 p-3">
-                          <div className="min-w-0">
-                            <h3 className="font-semibold">
-                              <Link
-                                className="inline-flex min-h-11 items-center hover:underline focus-visible:underline"
-                                to={`/attraction/${encodeURIComponent(place.id)}`}
-                              >
+                        <Link
+                          to={`/attraction/${encodeURIComponent(place.id)}`}
+                          aria-label={name}
+                          className="group block focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                        >
+                          <OptimizedImage
+                            src={photo}
+                            alt={name}
+                            width={640}
+                            height={360}
+                            loading="lazy"
+                            sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw"
+                            cmsMaxWidth={640}
+                            className="aspect-video w-full overflow-hidden bg-muted [&_img]:h-full [&_img]:w-full [&_img]:object-cover"
+                            unavailableLabel={
+                              th ? "รูปภาพไม่พร้อมใช้งาน" : "Image unavailable"
+                            }
+                          />
+                          <div className="flex items-start justify-between gap-3 p-3">
+                            <div className="min-w-0">
+                              <h3 className="flex min-h-11 items-center font-semibold group-hover:underline group-focus-visible:underline">
                                 {name}
-                              </Link>
-                            </h3>
-                            <p className="text-sm text-muted-foreground">
-                              {localizedProvince(place, currentLanguage)}
-                            </p>
+                              </h3>
+                              <p className="text-sm text-muted-foreground">
+                                {localizedProvince(place, currentLanguage)}
+                              </p>
+                            </div>
+                            {typeof distance === "number" &&
+                              Number.isFinite(distance) && (
+                                <span className="mt-2 shrink-0 rounded-full bg-muted px-2 py-1 text-xs font-medium">
+                                  {th ? "ประมาณ " : "About "}
+                                  {distance.toFixed(1)} {th ? "กม." : "km"}
+                                </span>
+                              )}
                           </div>
-                          {typeof distance === "number" &&
-                            Number.isFinite(distance) && (
-                              <span className="mt-2 shrink-0 rounded-full bg-muted px-2 py-1 text-xs font-medium">
-                                {th ? "ประมาณ " : "About "}
-                                {distance.toFixed(1)} {th ? "กม." : "km"}
-                              </span>
-                            )}
-                        </div>
+                        </Link>
                         {credit && (
                           <a
                             href={credit.sourcePage}
