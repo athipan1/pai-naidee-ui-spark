@@ -37,9 +37,10 @@ src/**/*.test.tsx
 src/**/*.test.ts
 src/test/
 
-# Scripts (assuming they are for local dev only)
+# Exclude local scripts except those required by Vercel build lifecycle hooks.
 scripts/*
 !scripts/picomatch-redos-patch.cjs
+!scripts/verify-frontend-build.mjs
 
 # Misc
 audit-report.json
