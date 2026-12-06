@@ -1,18 +1,17 @@
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { useState, useEffect, Suspense, lazy } from "react";
 import { MediaProvider } from "@/shared/contexts/MediaProvider";
 import { UIProvider } from "@/shared/contexts/UIContext";
 import { AuthProvider } from "@/shared/contexts/AuthContext";
-import DevTools from "@/components/dev/DevTools";
 import LoadingSpinner from "@/components/common/LoadingSpinner";
 import ErrorBoundary from "@/components/common/ErrorBoundary";
 import { SkipLink, useResponsiveTextSize } from "@/components/common/AccessibilityUtils";
 import { listenForPlacePublications } from "@/shared/utils/placePublication";
-import { RateLimitError } from '@/shared/utils/retryAfter';
+import { createAppQueryClient } from '@/shared/utils/queryPolicy';
 import ElephantMascot from "@/components/mascot/ElephantMascot";
 import type { PlannerStatus } from "@/components/mascot/mascotState";
 import { getInitialLanguage } from "@/shared/i18n/initialLanguage";
@@ -50,28 +49,12 @@ import {
 } from "./routes/Redirects/index";
 
 // Conditionally load AccordionExamples only in development
+const DevTools = import.meta.env.DEV ? lazy(() => import("@/components/dev/DevTools")) : null;
 const AccordionExamples = import.meta.env.DEV
   ? lazy(() => import("./pages/AccordionExamples"))
   : null;
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 5 * 60 * 1000, // 5 minutes
-      gcTime: 10 * 60 * 1000, // 10 minutes (renamed from cacheTime in v5)
-      retry: (failureCount, error) => {
-        // Don't retry for 404 errors
-        if (error instanceof RateLimitError || error?.message?.includes('not found')) return false;
-        return failureCount < 3;
-      },
-      refetchOnWindowFocus: true, // Refetch when window gains focus
-      refetchOnReconnect: true, // Refetch when internet connection is restored
-    },
-    mutations: {
-      retry: 2,
-    },
-  },
-});
+const queryClient = createAppQueryClient();
 
 const AppContent = () => {
   const { pathname } = useLocation();
@@ -186,7 +169,7 @@ const AppContent = () => {
         </Routes>
       </Suspense>
       {showMascot && <ElephantMascot language={currentLanguage} plannerStatus={pathname === '/trip-planner' ? plannerStatus : 'idle'} />}
-      <DevTools />
+      {DevTools && <Suspense fallback={null}><DevTools /></Suspense>}
     </>
   );
 };

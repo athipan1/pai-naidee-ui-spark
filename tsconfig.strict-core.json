@@ -1,0 +1,23 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "strict": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitAny": true
+  },
+  "include": [
+    "src/vite-env.d.ts",
+    "src/services/railway-api.service.ts",
+    "src/services/attraction.service.ts",
+    "src/shared/utils/queryPolicy.ts",
+    "src/shared/utils/clientDiagnostics.ts",
+    "src/shared/utils/retryAfter.ts",
+    "src/shared/utils/publicMediaRetry.ts",
+    "src/shared/utils/catalogMediaQueue.ts",
+    "src/shared/utils/cmsImageDelivery.ts",
+    "src/shared/utils/uniqueAttractions.ts",
+    "src/shared/utils/placePublication.ts",
+    "src/shared/auth/roles.ts",
+    "src/shared/i18n/initialLanguage.ts"
+  ]
+}

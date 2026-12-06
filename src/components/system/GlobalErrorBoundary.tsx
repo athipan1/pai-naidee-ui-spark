@@ -1,6 +1,7 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
 import { logger } from '@/lib/logger';
+import { recordClientFailure } from '@/shared/utils/clientDiagnostics';
 
 interface Props {
   children: ReactNode;
@@ -38,16 +39,10 @@ export class GlobalErrorBoundary extends Component<Props, State> {
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     const { errorId } = this.state;
     
-    // Log error using our logger abstraction
-    logger.error('Global error boundary caught an error:', {
-      errorId,
-      message: error.message,
-      stack: error.stack,
-      componentStack: errorInfo.componentStack,
-      url: window.location.href,
-      userAgent: navigator.userAgent,
-      timestamp: new Date().toISOString()
-    });
+    recordClientFailure('render');
+    if (import.meta.env.DEV) {
+      logger.error('Global error boundary caught an error:', { errorId, error, errorInfo });
+    }
 
     // Update state with error info
     this.setState({

@@ -1,5 +1,12 @@
 {
-  "git": { "deploymentEnabled": { "fix/admin-cms-production-validation": false, "fix/lint-baseline-production-readiness": false, "fix/global-image-performance": false, "fix/smart-image-cache": false } },
+  "git": {
+    "deploymentEnabled": {
+      "fix/admin-cms-production-validation": false,
+      "fix/lint-baseline-production-readiness": false,
+      "fix/global-image-performance": false,
+      "fix/smart-image-cache": false
+    }
+  },
   "builds": [
     {
       "src": "api/api-server.cjs",
@@ -14,6 +21,18 @@
     }
   ],
   "routes": [
+    {
+      "src": "/(.*)",
+      "headers": {
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "strict-transport-security": "max-age=31536000",
+        "permissions-policy": "geolocation=(self), microphone=(self), camera=(self)",
+        "content-security-policy": "base-uri 'self'; object-src 'none'; frame-ancestors 'self'"
+      },
+      "continue": true
+    },
     {
       "src": "/api/(.*)",
       "dest": "api/api-server.cjs"
