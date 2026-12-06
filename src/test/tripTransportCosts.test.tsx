@@ -10,14 +10,27 @@ function show(pilotOrigin?: string) {
   render(<QueryClientProvider client={client}><TripTransportCosts th={false} pilotOrigin={pilotOrigin} /></QueryClientProvider>);
 }
 
-it('does not fetch pricing for public transport and hands off to the named seller', () => {
+it('shows per-person estimates and matching seller links without fetching fare data', () => {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-06T12:00:00Z'));
   const fetchSpy = vi.spyOn(globalThis, 'fetch');
   show();
   fireEvent.click(screen.getByRole('button', { name: 'Public transport' }));
   fireEvent.change(screen.getByLabelText('Origin'), { target: { value: 'Rayong' } });
-  expect(screen.getByText(/Live fares are not available/)).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: /check 12Go/ })).toHaveAttribute('href', 'https://12go.asia/en/travel/bangkok/khao-sok');
+  for (const price of [200, 780, 210]) expect(screen.getByText(`About ${price} THB`)).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Estimated outbound fares per person' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /ThaiRoute: Rayong/ })).toHaveAttribute('href', expect.stringContaining('/35113'));
+  expect(screen.getByRole('link', { name: /12Go: Bangkok/ })).toHaveAttribute('href', 'https://12go.asia/en/bus/bangkok/surat-thani');
+  expect(screen.getByRole('link', { name: /12Go: Surat Thani Town/ })).toHaveAttribute('href', 'https://12go.asia/en/van/surat-thani-town/khao-sok');
+  expect(screen.getByText(/Station transfers are not included/)).toBeInTheDocument();
   expect(fetchSpy).not.toHaveBeenCalled();
+});
+
+it('keeps the links without displaying stale prices', () => {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-07T12:00:00Z'));
+  show('Rayong');
+  fireEvent.click(screen.getByRole('button', { name: 'Public transport' }));
+  expect(screen.queryByText(/About \d+ THB/)).not.toBeInTheDocument();
+  expect(screen.getAllByRole('link')).toHaveLength(3);
 });
 
 it('shows just distance and calculated cost for the Rayong car pilot', async () => {

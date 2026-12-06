@@ -8,7 +8,13 @@ const DEFAULT_KM_PER_LITRE = { car: 14, motorcycle: 35 } as const;
 const choice = 'min-h-11 rounded-xl border px-3 py-2 aria-pressed:bg-teal-700 aria-pressed:text-white';
 const input = 'mt-1 min-h-11 w-full rounded-xl border bg-background px-3 text-base';
 const rayongToEkkamai = 'https://booking.thairoute.com/bus/' + encodeURIComponent('ระยอง2') + '/' + encodeURIComponent('เอกมัย') + '/35113';
-const bangkokToKhaoSok = 'https://12go.asia/en/travel/bangkok/khao-sok';
+// Manually checked public seller pages on 2026-12-06; rounded from listed starting fares.
+const TRANSIT_FARE_REVIEW_AT = Date.parse('2027-01-06T00:00:00+07:00');
+const OUTBOUND_LEGS = [
+  { th: 'ระยอง → เอกมัย', en: 'Rayong → Ekkamai', fare: 200, seller: 'ThaiRoute', href: rayongToEkkamai },
+  { th: 'กรุงเทพฯ → สุราษฎร์ธานี', en: 'Bangkok → Surat Thani', fare: 780, seller: '12Go', href: 'https://12go.asia/en/bus/bangkok/surat-thani' },
+  { th: 'ตัวเมืองสุราษฎร์ธานี → เขาสก', en: 'Surat Thani Town → Khao Sok', fare: 210, seller: '12Go', href: 'https://12go.asia/en/van/surat-thani-town/khao-sok' },
+] as const;
 
 export default function TripTransportCosts({ th, pilotOrigin = '' }: { th: boolean; pilotOrigin?: string }) {
   const id = useId();
@@ -35,6 +41,7 @@ export default function TripTransportCosts({ th, pilotOrigin = '' }: { th: boole
     : null;
   const n = (value: number) => new Intl.NumberFormat(th ? 'th-TH' : 'en-TH', { maximumFractionDigits: 2 }).format(value);
   const l = (thai: string, en: string) => th ? thai : en;
+  const showFareEstimates = Date.now() < TRANSIT_FARE_REVIEW_AT;
   const pick = (next: 'car' | 'motorcycle') => {
     if (next === vehicle) return;
     setVehicle(next); setDistance('');
@@ -51,12 +58,22 @@ export default function TripTransportCosts({ th, pilotOrigin = '' }: { th: boole
       <label className="block">{l('จุดเริ่มต้น', 'Origin')}
         <input className={input} value={origin} maxLength={80} placeholder={l('เช่น ระยอง', 'e.g. Rayong')} onChange={e => setOrigin(e.target.value)} />
       </label>
-      <p>{l('ยังไม่มีราคาตั๋วสดในไปไหนดี กรุณาเช็กราคาและที่นั่งบนเว็บผู้ขาย', 'Live fares are not available here yet. Check prices and seats on the seller’s website.')}</p>
-      {isRayong(origin) ? <ol className="list-decimal space-y-2 pl-5">
-        <li><a className="underline" href={rayongToEkkamai} target="_blank" rel="noopener noreferrer">{l('ระยอง → เอกมัย: เช็กกับ ThaiRoute', 'Rayong → Ekkamai: check ThaiRoute')}</a></li>
-        <li>{l('ข้ามไปจุดขึ้นรถเที่ยวถัดไปตามตั๋ว เวลาต่อรถและค่าเดินทางส่วนนี้ยังไม่ยืนยัน', 'Transfer to the boarding point on your next ticket. Transfer time and cost are not confirmed.')}</li>
-        <li><a className="underline" href={bangkokToKhaoSok} target="_blank" rel="noopener noreferrer">{l('กรุงเทพฯ → เขาสก: เช็กกับ 12Go', 'Bangkok → Khao Sok: check 12Go')}</a></li>
-      </ol> : origin.trim() && <p>{l('เส้นทางทดลองรองรับต้นทางระยองเท่านั้น', 'This pilot only covers Rayong as the origin.')}</p>}
+      {isRayong(origin) ? <div className="space-y-2">
+        <h3 className="font-semibold">{showFareEstimates ? l('ค่าโดยสารขาไปโดยประมาณ / คน', 'Estimated outbound fares per person') : l('เส้นทางขาไป', 'Outbound route')}</h3>
+        <ul className="divide-y rounded-xl border px-3">
+          {OUTBOUND_LEGS.map(leg => <li key={leg.href} className="space-y-1 py-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <span className="font-medium">{l(leg.th, leg.en)}</span>
+              {showFareEstimates && <strong className="whitespace-nowrap tabular-nums">{l('ราว', 'About')} {n(leg.fare)} {l('บาท', 'THB')}</strong>}
+            </div>
+            <a className="inline-flex min-h-11 items-center underline" href={leg.href} target="_blank" rel="noopener noreferrer"
+              aria-label={`${l('เช็กราคาจริงที่', 'Check actual fare with')} ${leg.seller}: ${l(leg.th, leg.en)}`}>
+              {l('เช็กราคาจริงที่', 'Check actual fare with')} {leg.seller}
+            </a>
+          </li>)}
+        </ul>
+        <p className="text-xs text-muted-foreground">{l('เช็กราคาและจุดต่อรถตามวันเดินทางกับผู้ขาย ไม่รวมค่ารถระหว่างสถานี', 'Check fares and connection points for your travel date with the seller. Station transfers are not included.')}</p>
+      </div> : origin.trim() && <p>{l('เส้นทางทดลองรองรับต้นทางระยองเท่านั้น', 'This pilot only covers Rayong as the origin.')}</p>}
     </div>}
     {mode === 'self' && <>
       <div className="flex flex-wrap gap-2" role="group" aria-label={l('ยานพาหนะ', 'Vehicle')}>
