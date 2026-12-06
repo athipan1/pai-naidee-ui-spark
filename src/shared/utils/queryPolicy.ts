@@ -13,6 +13,7 @@ export class HttpStatusError extends Error {
 export function shouldRetryRead(count: number, error: unknown, maxRetries = 3): boolean {
   if (count >= maxRetries || error instanceof RateLimitError) return false;
   if (error instanceof HttpStatusError) return error.status === 408 || error.status >= 500;
+  if (typeof DOMException !== 'undefined' && error instanceof DOMException && error.name === 'AbortError') return false;
   if (error instanceof Error && (error.name === 'AbortError' || /not found/i.test(error.message))) return false;
   return true;
 }
