@@ -5,6 +5,9 @@ import "./app/styles/index.css";
 import "leaflet/dist/leaflet.css";
 import { logger } from './lib/logger';
 import { GlobalErrorBoundary } from './components/system/GlobalErrorBoundary';
+import { installClientDiagnostics, recordClientFailure } from './shared/utils/clientDiagnostics';
+
+installClientDiagnostics(window);
 
 // Register service worker for PWA only in production
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
@@ -37,7 +40,8 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
       })
       .catch((registrationError) => {
         // Log but don't throw — ensure SW failure doesn't cause blank page
-        logger.error('Service worker registration failed', { error: registrationError?.message ?? registrationError });
+        recordClientFailure('service-worker');
+        if (import.meta.env.DEV) logger.error('Service worker registration failed', { error: registrationError?.message ?? registrationError });
       });
   });
 }
@@ -65,7 +69,8 @@ if (!rootElement) {
       </GlobalErrorBoundary>
     );
   } catch (err) {
-    console.error('Error while rendering React app:', err);
+    recordClientFailure('render');
+    if (import.meta.env.DEV) console.error('Error while rendering React app:', err);
     const fallback = document.createElement('div');
     fallback.style.padding = '20px';
     fallback.style.background = '#fee';

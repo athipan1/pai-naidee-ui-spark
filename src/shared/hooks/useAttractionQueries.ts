@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as attractionAPI from '@/services/attraction.service';
 import { getRailwayNearbyAttractions } from '@/services/railway-api.service';
 import { AttractionDetail } from '@/shared/types/attraction';
-import { RateLimitError } from '@/shared/utils/retryAfter';
+import { shouldRetryRead } from '@/shared/utils/queryPolicy';
 
 // Query keys for consistent cache management
 export const attractionKeys = {
@@ -31,11 +31,7 @@ export const useAttractionDetail = (id: string | undefined, options?: {
     staleTime: 0,
     refetchInterval: options?.refetchInterval ?? 30_000,
     gcTime: options?.cacheTime || 10 * 60 * 1000, // 10 minutes (was cacheTime in v4)
-    retry: (failureCount, error) => {
-      // Don't retry if attraction not found
-      if (error instanceof RateLimitError || error.message.includes('not found')) return false;
-      return failureCount < 2;
-    },
+    retry: (failureCount, error) => shouldRetryRead(failureCount, error, 2),
     throwOnError: false, // Handle errors in component
     meta: {
       errorMessage: 'Failed to load attraction details'
@@ -62,7 +58,7 @@ export const useAttractions = (filters?: {
     staleTime: 0,
     refetchInterval: 30_000,
     gcTime: 8 * 60 * 1000, // 8 minutes
-    retry: (count, error) => !(error instanceof RateLimitError) && count < 2,
+    retry: (count, error) => shouldRetryRead(count, error, 2),
     throwOnError: false,
     meta: {
       errorMessage: 'Failed to load attractions list'
@@ -96,7 +92,7 @@ export const useAllAttractions = (filters?: { category?: string; province?: stri
     staleTime: 0,
     refetchInterval: 30_000,
     gcTime: 8 * 60 * 1000,
-    retry: (count, error) => !(error instanceof RateLimitError) && count < 2,
+    retry: (count, error) => shouldRetryRead(count, error, 2),
     throwOnError: false,
   });
 };
@@ -113,7 +109,7 @@ export const useNearbyAttractions = (location: { lat: number; lng: number } | nu
     // Return from a place detail using the existing Nearby result, when cached.
     refetchOnMount: Boolean(excludeId),
     refetchInterval: excludeId ? false : 30_000,
-    retry: (count, error) => !(error instanceof RateLimitError) && count < 1,
+    retry: (count, error) => shouldRetryRead(count, error, 1),
   });
 };
 

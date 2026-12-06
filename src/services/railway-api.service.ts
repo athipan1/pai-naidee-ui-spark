@@ -2,6 +2,7 @@ import type { AttractionDetail } from "@/shared/types/attraction";
 import type { SearchResult } from "@/shared/types/search";
 import { withPublishedPlaceImages } from '@/shared/utils/publishedPlaceImages';
 import { RateLimitError, retryAfterTime } from '@/shared/utils/retryAfter';
+import { HttpStatusError } from '@/shared/utils/queryPolicy';
 
 const DEFAULT_API_BASE_URL = "https://painaidee-api-production.up.railway.app";
 const REQUEST_TIMEOUT_MS = 8_000;
@@ -36,9 +37,9 @@ async function requestJson<T>(path: string, signal?: AbortSignal): Promise<T> {
         throw new RateLimitError(retryAt);
       }
       if (response.status === 404) {
-        throw new Error("Attraction not found");
+        throw new HttpStatusError(404, "Attraction not found");
       }
-      throw new Error(`PaiNaiDee API request failed with status ${response.status}`);
+      throw new HttpStatusError(response.status, `PaiNaiDee API request failed with status ${response.status}`);
     }
 
     return (await response.json()) as T;
