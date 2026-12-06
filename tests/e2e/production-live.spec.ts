@@ -43,11 +43,19 @@ test('mobile visitor can browse without horizontal overflow and see a loaded des
   await expect(page.getByRole('main')).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(392);
 
-  const firstPlacePhoto = page.locator('main img[alt]').first();
-  await firstPlacePhoto.scrollIntoViewIfNeeded();
-  await expect.poll(() => firstPlacePhoto.evaluate(img =>
-    (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0,
-  )).toBe(true);
+  // Scope to a published destination card, not a transient image elsewhere on
+  // the home page. Re-resolve the image on every poll because the live feed
+  // can replace DOM nodes while data is loading (especially on WebKit).
+  const firstPlacePhoto = page.getByTestId('attraction-card').first().locator('img[alt]').first();
+  await expect(firstPlacePhoto).toBeVisible({ timeout: 20_000 });
+  await expect.poll(() => firstPlacePhoto.evaluateAll(images => {
+    const img = images[0] as HTMLImageElement | undefined;
+    if (!img || !img.isConnected) return false;
+    img.scrollIntoView({ block: 'center', inline: 'nearest' });
+    return img.complete && img.naturalWidth > 0;
+  }), { timeout: 20_000 }).toBe(true);
+  await expect(firstPlacePhoto).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(392);
 
   // Explicit catalogue mode works both before and after integrated discovery is deployed.
   await page.goto('/discover?mode=search&browse=all');
