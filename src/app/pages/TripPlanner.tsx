@@ -6,6 +6,7 @@ import { ArrowLeft, Send, Sparkles, LoaderCircle, Plus, Bot, UserRound } from 'l
 import { getRailwayPlaceFacets } from '@/services/railway-api.service';
 import { parseTripIntent, type TripIntent } from '@/shared/utils/tripIntent';
 import TripTimelineMap from './TripTimelineMap';
+import TripTransportCosts from './TripTransportCosts';
 import type { TripStop } from '@/shared/utils/tripPlanner';
 import type { AttractionDetail } from '@/shared/types/attraction';
 
@@ -168,6 +169,12 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
      </div>
      {message.role==='user'&&<span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted"><UserRound className="h-4 w-4"/></span>}
     </div>)}
+    {messages.some(message => message.role === 'user' && /เขาสก|khao[ -]*sok/i.test(message.text)) && <TripTransportCosts th={th} pilotOrigin={(() => {
+      const latestOrigin = [...messages].reverse().find(message => message.role === 'user' &&
+        /(?:จาก|(?:ตอนนี้)?อยู่(?:ที่)?)s*[ก-๙]|froms+w/i.test(message.text));
+      if (!latestOrigin || /ไม่s*(?:ได้)?s*(?:ออก|ไป|เดินทาง|เริ่ม|อยู่)s*(?:จาก)?s*ระยอง/.test(latestOrigin.text)) return '';
+      return /(?:จาก|อยู่(?:ที่)?)s*(?:จังหวัด)?s*ระยอง(?=$|[^ก-๙]|ไป)|froms+rayong/i.test(latestOrigin.text) ? 'ระยอง' : '';
+    })()} />}
     {pending&&<div role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="h-4 w-4 animate-spin"/>{th?'กำลังจัดทริปและตรวจเส้นทางถนน...':'Planning and verifying road routes...'}</div>}
     <div ref={bottom}/>
    </div>
