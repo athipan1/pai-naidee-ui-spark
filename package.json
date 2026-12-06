@@ -9,8 +9,8 @@
   "scripts": {
     "dev": "vite",
     "dev:debug": "VITE_ENABLE_DEBUG=true vite",
-    "build": "npm run type-check && vite build && node scripts/verify-frontend-build.mjs",
-    "vercel-build": "npm run type-check && vite build && node scripts/verify-frontend-build.mjs",
+    "build": "npm run type-check && vite build",
+    "vercel-build": "npm run type-check && vite build",
     "start": "vite preview --host 0.0.0.0 --port 8080",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -33,7 +33,9 @@
     "check:storage": "npx tsx scripts/check-storage.ts",
     "prebuild": "node scripts/picomatch-redos-patch.cjs root",
     "prevercel-build": "node scripts/picomatch-redos-patch.cjs root",
-    "security:verify-picomatch": "node scripts/picomatch-redos-patch.cjs root --verify && node --test scripts/picomatch-redos-patch.node-test.cjs"
+    "security:verify-picomatch": "node scripts/picomatch-redos-patch.cjs root --verify && node --test scripts/picomatch-redos-patch.node-test.cjs",
+    "postbuild": "node scripts/verify-frontend-build.mjs",
+    "postvercel-build": "node scripts/verify-frontend-build.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",
