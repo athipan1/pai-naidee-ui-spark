@@ -4,21 +4,34 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '17 * * * *'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/production-monitor.yml'
+      - 'playwright.production.config.ts'
+      - 'tests/e2e/production-live.spec.ts'
+      - 'scripts/production-smoke.mjs'
+      - 'package-lock.json'
 
 permissions:
   contents: read
-  issues: write
 
 concurrency:
-  group: painaidee-production-monitor
+  group: painaidee-production-monitor-${{ github.event_name == 'pull_request' && github.ref || 'live' }}
   cancel-in-progress: false
 
 jobs:
   production-monitor:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    # Keep this image in sync with @playwright/test in package-lock.json.
+    # Browsers and OS libraries are bundled; no apt or browser download needed.
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -26,13 +39,21 @@ jobs:
       - name: Verify live frontend, database, catalogue, search, details and nearby API
         run: npm run smoke:production
       - name: Install frontend test dependencies
-        if: success()
         run: npm ci
-      - name: Install Chromium and WebKit for production journeys
-        if: success()
-        run: npx playwright install --with-deps chromium webkit
+      - name: Verify bundled Chromium and WebKit
+        timeout-minutes: 2
+        run: |
+          node - <<'NODE'
+          const { chromium, webkit } = require('@playwright/test');
+          (async () => {
+            for (const [name, engine] of Object.entries({ chromium, webkit })) {
+              const browser = await engine.launch();
+              console.log(name + ' launched');
+              await browser.close();
+            }
+          })().catch(error => { console.error(error); process.exitCode = 1; });
+          NODE
       - name: Test production browser journeys
-        if: success()
         run: npm run test:e2e:production
       - name: Upload failure traces
         if: failure()
@@ -42,11 +63,20 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
           retention-days: 14
+
+  notify-production-failure:
+    needs: production-monitor
+    if: ${{ always() && needs.production-monitor.result == 'failure' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
       - name: Open one GitHub issue for production failure
-        if: failure()
-        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           existing=$(gh issue list --state open --search 'Production monitoring failure in:title' --json number --jq '.[0].number // empty')
           if [ -z "$existing" ]; then
