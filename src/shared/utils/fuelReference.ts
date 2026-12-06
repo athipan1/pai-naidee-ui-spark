@@ -1,4 +1,4 @@
-export const FUEL_SOURCE = 'https://www.eppo.go.th/wp-json/oil-api/v1/oil-prices';
+export const FUEL_SOURCE = '/api/travel/fuel-reference';
 export const FUEL_SOURCE_PAGE = 'https://www.eppo.go.th/';
 export const FUEL_FIELDS = {
   gasohol95: 'gh95', gasohol91: 'gh91', e20: 'e20', dieselB7: 'ds', gasoline95: 'gl95',

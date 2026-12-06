@@ -5,6 +5,7 @@ const { randomUUID } = require('node:crypto');
 const { createClient } = require('@supabase/supabase-js');
 const multer = require('multer');
 const path = require('path');
+const { createFuelReferenceHandler } = require('./eppo-fuel-reference.cjs');
 const {
   buildCorsOptions,
   createRateLimiter,
@@ -25,6 +26,7 @@ app.set('trust proxy', 1);
 app.use(cors(buildCorsOptions()));
 app.use(express.json({ limit: '256kb' }));
 app.use('/api', createRateLimiter({ windowMs: 60_000, max: 120 }));
+app.get('/api/travel/fuel-reference', createFuelReferenceHandler());
 
 // --- Supabase Client Setup ---
 // Prefer the new server-only secret key. Legacy service_role remains a temporary fallback.
