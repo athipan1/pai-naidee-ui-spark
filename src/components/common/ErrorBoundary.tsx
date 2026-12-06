@@ -3,6 +3,8 @@ import { AlertTriangle, RefreshCw, Home, Bug } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
+import { recordClientFailure } from '@/shared/utils/clientDiagnostics';
+
 declare const __PAINAIDEE_BUILD__: string;
 
 interface Props {
@@ -35,7 +37,8 @@ class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('ErrorBoundary caught an error:', error, errorInfo);
+    recordClientFailure('render');
+    if (import.meta.env.DEV) console.error('ErrorBoundary caught an error:', error, errorInfo);
     
     // Call the error callback if provided
     this.props.onError?.(error, errorInfo);
@@ -225,7 +228,8 @@ class ErrorBoundary extends Component<Props, State> {
 // Hook version for functional components
 export const useErrorHandler = () => {
   const handleError = (error: Error, errorInfo?: ErrorInfo) => {
-    console.error('Error caught by error handler:', error, errorInfo);
+    recordClientFailure('render');
+    if (import.meta.env.DEV) console.error('Error caught by error handler:', error, errorInfo);
     
     // In a real app, report to error service
     // errorReportingService.report(error, errorInfo);

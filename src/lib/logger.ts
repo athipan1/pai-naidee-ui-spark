@@ -29,6 +29,7 @@ export const logger = {
   error: (...args: unknown[]) => base('error', ...args),
 };
 
-// Make logger available globally for debugging
-// @ts-expect-error - Adding logger to window for debugging purposes
-window.__APP_LOGGER = logger;
+// Keep the debugging hook out of production builds.
+if (import.meta.env.DEV && typeof window !== 'undefined') {
+  Object.assign(window, { __APP_LOGGER: logger });
+}
