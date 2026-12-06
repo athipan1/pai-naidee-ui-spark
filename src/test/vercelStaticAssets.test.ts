@@ -55,3 +55,11 @@ describe('Vercel SPA routing', () => {
     ]);
   });
 });
+
+it('ships the Vercel build verification script without unignoring other scripts', () => {
+  const patterns = readFileSync(resolve(process.cwd(), '.vercelignore'), 'utf8').split(/\r?\n/);
+  const defaultIgnore = patterns.lastIndexOf('scripts/*');
+  const allowedScript = patterns.lastIndexOf('!scripts/verify-frontend-build.mjs');
+  expect(defaultIgnore).toBeGreaterThanOrEqual(0);
+  expect(allowedScript).toBeGreaterThan(defaultIgnore);
+});

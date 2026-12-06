@@ -40,6 +40,7 @@ src/test/
 # Scripts (assuming they are for local dev only)
 scripts/*
 !scripts/picomatch-redos-patch.cjs
+!scripts/verify-frontend-build.mjs
 
 # Misc
 audit-report.json
