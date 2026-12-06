@@ -55,3 +55,31 @@ describe('Vercel SPA routing', () => {
     ]);
   });
 });
+
+describe('Vercel build input allowlist', () => {
+  it('includes every script referenced by Vercel lifecycle hooks while excluding other scripts', () => {
+    const root = process.cwd();
+    const ignore = readFileSync(resolve(root, '.vercelignore'), 'utf8')
+      .split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'));
+    const pkg: { scripts: Record<string, string> } = JSON.parse(
+      readFileSync(resolve(root, 'package.json'), 'utf8'),
+    );
+    const blanket = ignore.lastIndexOf('scripts/*');
+    expect(blanket).toBeGreaterThanOrEqual(0);
+    const required = new Set<string>();
+    for (const hook of ['prevercel-build', 'vercel-build', 'postvercel-build']) {
+      expect(pkg.scripts[hook]).toBeTruthy();
+      for (const match of pkg.scripts[hook].matchAll(/\bnode\s+(scripts\/[\w./-]+\.(?:cjs|mjs|js))\b/g)) {
+        required.add(match[1]);
+      }
+    }
+    expect(required).toContain('scripts/picomatch-redos-patch.cjs');
+    expect(required).toContain('scripts/verify-frontend-build.mjs');
+    const exceptions = ignore.filter(line => line.startsWith('!scripts/'));
+    expect(exceptions.sort()).toEqual([...required].map(path => '!' + path).sort());
+    for (const path of required) {
+      expect(ignore.lastIndexOf('!' + path)).toBeGreaterThan(blanket);
+      expect(readFileSync(resolve(root, path), 'utf8').length).toBeGreaterThan(0);
+    }
+  });
+});
