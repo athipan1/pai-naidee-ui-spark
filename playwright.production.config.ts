@@ -5,6 +5,8 @@ export default defineConfig({
   testMatch: 'production-live.spec.ts',
   timeout: 45_000,
   retries: 1,
+  // A retry is useful for diagnosis, not a successful production release gate.
+  failOnFlakyTests: true,
   projects: [
     { name:'Desktop Chrome', use:{...devices['Desktop Chrome']} },
     { name:'Android Chrome', use:{...devices['Pixel 7']} },
