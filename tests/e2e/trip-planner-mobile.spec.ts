@@ -56,7 +56,8 @@ test('nationwide pickup offers supported rail/flight and handles an uncovered pr
  await from.selectOption('province:กรุงเทพฯ');
  await to.selectOption('province:เชียงใหม่');
  await expect(picker.getByRole('article',{name:'รถไฟ',exact:true})).toBeVisible();
- await expect(picker.getByRole('article',{name:'เครื่องบิน',exact:true})).toBeVisible();
+ await expect(picker.getByRole('article',{name:'เครื่องบิน',exact:true})).toContainText('บินตรงถึงสนามบินปลายทาง');
+ await expect(picker.getByLabel('จังหวัดต้นทาง',{exact:true})).toHaveCount(0);
  const train=picker.getByRole('article',{name:'รถไฟ',exact:true});
  await train.getByText('ดูรายละเอียด',{exact:true}).click();
  await expect(train.getByRole('link',{name:/เช็กรอบและราคา/})).toHaveAttribute('href','https://dticket.railway.co.th/');

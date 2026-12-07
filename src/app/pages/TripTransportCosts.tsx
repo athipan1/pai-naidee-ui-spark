@@ -21,9 +21,9 @@ const modeLabel: Record<Mode, Label> = {
   ferry: { th: 'เรือ', en: 'Ferry' },
 };
 
-export default function TripTransportCosts({ th, destinationId, suggestedOrigin = '', selectedRouteId, onSelectRoute, onOriginChange, defaultTransit=false }: {
+export default function TripTransportCosts({ th, destinationId, suggestedOrigin = '', selectedRouteId, onSelectRoute, onOriginChange, defaultTransit=false, fixedOrigin=false }: {
   th: boolean; destinationId: string; suggestedOrigin?: string;
-  defaultTransit?: boolean; selectedRouteId?: string; onSelectRoute?: (choice: RouteChoice) => void; onOriginChange?: () => void;
+  defaultTransit?: boolean; fixedOrigin?: boolean; selectedRouteId?: string; onSelectRoute?: (choice: RouteChoice) => void; onOriginChange?: () => void;
 }) {
   const id = useId();
   const [mode, setMode] = useState<'transit' | 'self'>(defaultTransit?'transit':undefined);
@@ -74,10 +74,10 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
       <button type="button" className={choice} aria-pressed={mode === 'self'} onClick={() => setMode('self')}>{l('เดินทางเอง', 'Drive yourself')}</button>
     </div>
     {mode === 'transit' && <div className="space-y-3">
-      <label className="block">{l('จังหวัดต้นทาง', 'Origin')}
+      {!fixedOrigin&&<label className="block">{l('จังหวัดต้นทาง', 'Origin')}
         <input className={input} list={id+'-provinces'} value={origin} maxLength={80} placeholder={l('เช่น ระยอง', 'e.g. Rayong')} onChange={e => { setOrigin(e.target.value); onOriginChange?.(); }} />
         <datalist id={id+'-provinces'}>{nationwideProvinces.map(p=><option key={p.id} value={p.name[locale]}/>)}</datalist>
-      </label>
+      </label>}
       {journeys.length > 0 ? <>
         <div className="grid min-w-0 items-start gap-3 md:grid-cols-2">
           {journeys.map(journey => {
@@ -93,7 +93,7 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
                 ? journey.legs.length>1?l('รถทัวร์ + รถต่อ', 'Coach + onward transport'):l('รถทัวร์','Coach') : l('รถโดยสาร', 'Ground transport');
             const shortRoute = journey.kind === 'coach-ticket'
               ? l('เปลี่ยนรถที่สถานีเดิมในตั๋วเดียว', 'Change coaches at the same terminal on one ticket')
-              : journey.kind === 'flight' ? l('ลงเครื่องแล้วต่อรถ', 'Continue by road after landing')
+              : journey.kind === 'flight' ? (ferry?l('ลงเครื่องแล้วต่อเรือ','Continue by ferry after landing'):journey.legs.length>1?l('ลงเครื่องแล้วต่อรถ', 'Continue by road after landing'):l('บินตรงถึงสนามบินปลายทาง','Direct flight to the destination airport'))
               : journey.legs.some(leg => leg.mode === 'transfer')
                 ? l('ต้องเปลี่ยนจุดขึ้นรถ', 'Change boarding points')
                 : journey.legs.length === 1 ? l('ไม่ต้องต่อรถ', 'No transfers') : l('ต่อรถตามเส้นทาง', 'Continue by connecting transport');
@@ -155,7 +155,7 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
                       </li>;
                     })}
                   </ol>
-                  {journey.kind === 'flight' && <p className="text-xs text-muted-foreground">{l(
+                  {journey.kind === 'flight' && journey.legs.length>1 && <p className="text-xs text-muted-foreground">{l(
                     'เผื่อเวลาเช็กอิน รับกระเป๋า และรอรถต่อ แต่ละช่วงจองแยกกัน',
                     'Allow time for check-in, baggage and onward transport. Book each leg separately.',
                   )}</p>}

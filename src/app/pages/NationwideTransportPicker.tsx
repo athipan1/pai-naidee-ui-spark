@@ -25,7 +25,7 @@ export default function NationwideTransportPicker({th,onPlan}:{th:boolean;onPlan
    </div>
    {same?<p role="status">{th?'เลือกคนละจังหวัดเพื่อค้นหาการเดินทางระหว่างจังหวัด':'Choose different provinces for an interprovince journey.'}</p>:
    origin&&destination&&<>
-    <TripTransportCosts key={origin+':'+destination} th={th} destinationId={destination} suggestedOrigin={originName} defaultTransit/>
+    <TripTransportCosts key={origin+':'+destination} th={th} destinationId={destination} suggestedOrigin={originName} defaultTransit fixedOrigin/>
     {onPlan&&<button type="button" className="min-h-11 rounded-lg border px-3 py-2"
      onClick={()=>onPlan(th?`จาก${originName} ไปเที่ยว${destinationName}`:`From ${originName} to ${destinationName}`)}>
      {th?'ใช้ต้นทางและปลายทางนี้ในแชต':'Use these places in chat'}
