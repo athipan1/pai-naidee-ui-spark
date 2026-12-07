@@ -187,7 +187,7 @@ export function savedItinerary(value:unknown):SavedDay[]{
    if(!s||typeof s!=='object')return [];
    const place=s as Record<string,unknown>;
    const {id,name,province,coordinates,source,googleMapsUri,googlePlaceId}=place;
-   if(typeof id!=='string'||!/^[a-z0-9_-]{1,100}$/i.test(id)||source||googleMapsUri||googlePlaceId
+   if(typeof id!=='string'||!/^(?:[a-z0-9_-]{1,100}|cms:[a-f0-9-]{36})$/i.test(id)||source==='google_places'||googleMapsUri||googlePlaceId
     ||typeof name!=='string'||!name||typeof province!=='string'||!province
     ||!coordinates||typeof coordinates!=='object')return [];
    const {lat,lng}=coordinates as Record<string,unknown>;

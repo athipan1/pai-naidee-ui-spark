@@ -86,7 +86,7 @@ jobs:
       - name: Run Admin CMS integration tests against isolated PostgreSQL
         env:
           CMS_TEST_DATABASE_PORT: ${{ job.services.cms-postgres.ports[5432] }}
-        run: node --test api/admin-cms.integration.cjs
+        run: node --test api/admin-cms.integration.cjs api/trip-knowledge.integration.cjs
 
   read-only-e2e:
     name: Read-Only E2E (Production Build)

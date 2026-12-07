@@ -34,6 +34,7 @@ function homePlannerLink(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
+  await page.route("**/api/ai/trip-intent", (route) => route.fulfill({ json: { patch: {}, source: "fallback" } }));
   await page.route("https://fonts.googleapis.com/**", (route) => route.abort());
   await page.route("https://fonts.gstatic.com/**", (route) => route.abort());
   await page.route("**/api/**", (route) => {
@@ -192,11 +193,10 @@ test("accepts an English draft and sends the canonical province code", async ({
   );
   const prompt = "Plan a trip to Chiang Mai for 3 days, budget 6000 baht";
   await page.route("**/api/ai/trip-plan", (route) => {
-    expect(route.request().postDataJSON()).toMatchObject({
-      message: prompt,
-      province: "เชียงใหม่",
-      days: 3,
-      budget: 6000,
+    const request = route.request().postDataJSON();
+    expect(request).toMatchObject({ province: "เชียงใหม่", days: 3, people: 1, budget: 6000 });
+    expect(JSON.parse(request.message)).toMatchObject({
+      province: "เชียงใหม่", days: 3, people: 1, budget: 6000, waypoints: [],
     });
     return route.fulfill({ json: plan });
   });

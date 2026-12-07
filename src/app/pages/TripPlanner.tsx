@@ -10,6 +10,7 @@ import {
  savedItinerary, toTripIntent, transportFromTrip, writeSavedTrips, type SavedDay, type SavedTrip,
 } from '@/shared/utils/tripContext';
 import TripTimelineMap from './TripTimelineMap';
+import TripKnowledgePanel, { TripCatalogueReferences } from './TripKnowledgePanel';
 import { transportGraph } from '@/shared/transport/hubSeed';
 import TripTransportCosts from './TripTransportCosts';
 import TripRouteBudget from './TripRouteBudget';
@@ -26,6 +27,7 @@ type TripPlanResponse = {
   days?: Array<{ day: number; stops?: Array<TripPlanPlace | null> }>;
   completeness?: { status: string; requestedDays: number; plannedDays: number };
   provider?: string;
+  catalogueEvidence?: Array<{id:string;name:string;nameLocal:string;province:string;sourceUrl?:string|null;verifiedAt?:string|null}>;
   recovery?: { googlePlacesUsed?: boolean; sources?: Record<string, string> };
   budget?: { estimatedTotal: number };
 };
@@ -241,7 +243,8 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
       return Array.from({length:count},(_,j)=>({day:offset+j+1,
        stops:part.status==='fulfilled'?part.value.days?.find(d=>d.day===j+1)?.stops??[]:[]}));
      });
-     result={province:parsed.province,days,completeness:{status:'partial',requestedDays:parsed.days,
+     const catalogueEvidence=Array.from(new Map(parts.flatMap(part=>part.status==='fulfilled'?(part.value.catalogueEvidence??[]).map(entry=>[entry.id,entry] as const):[])).values());
+     result={province:parsed.province,days,catalogueEvidence,completeness:{status:'partial',requestedDays:parsed.days,
        plannedDays:days.filter(day=>day.stops.length>0).length}};
     }
    }finally{clearTimeout(timeout);}
@@ -283,6 +286,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
   </header>
   <main className="min-h-0 min-w-0 w-full flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-4 sm:px-6" aria-label={th?'บทสนทนาวางแผนเที่ยว':'Trip planning conversation'}>
    <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-4">
+    <TripKnowledgePanel th={th}/>
     {referenceId&&<div className="rounded-2xl border bg-card p-4 text-sm">{reference.isLoading?(th?'กำลังโหลดสถานที่อ้างอิง...':'Loading destination context...'):reference.data?<><p className="font-semibold">{th?'สถานที่ที่สนใจ':'Destination context'}</p><Link className="mt-1 inline-block underline" to={`/attraction/${encodeURIComponent(reference.data.id)}`}>{th?reference.data.nameLocal||reference.data.name:reference.data.name}</Link><p className="mt-2 text-xs text-muted-foreground">{th?'ใช้เป็นบริบทในการถาม ยังไม่รับประกันว่าสถานที่จะถูกเพิ่มลงแผน':'Used as planning context. Inclusion in the generated itinerary is not guaranteed.'}</p></>:(th?'โหลดสถานที่อ้างอิงไม่ได้ คุณยังเริ่มวางแผนได้ตามปกติ':'Destination context unavailable. You can still plan a trip.')}</div>}
     {openSaved&&<section aria-label={th?'แผนที่บันทึก':'Saved trips'} className="space-y-2 rounded-2xl border bg-card p-3 text-sm">
      <p className="text-muted-foreground">{th?'บันทึกเงื่อนไขและแผนจากคลังไปไหนดีในเบราว์เซอร์นี้ ไม่เก็บแชตหรือสถานที่จาก Google Maps':'Trip details and PaiNaiDee itinerary stops stay in this browser. Chat and Google Maps places are not saved.'}</p>
@@ -310,7 +314,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
      {message.role==='assistant'&&<span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-500/15 text-teal-500"><Bot className="h-4 w-4"/></span>}
      <div className={`min-w-0 max-w-[calc(100%-2.5rem)] break-words rounded-2xl px-3 py-3 text-sm leading-6 whitespace-pre-line sm:max-w-[88%] sm:px-4 ${message.role==='user'?'rounded-br-sm bg-teal-500/15':'rounded-bl-sm border bg-card'}`}>
       {message.text}
-      {message.plan&&<div className="mt-4 w-full min-w-0 max-w-full space-y-3 overflow-hidden border-t pt-3"><p className="font-semibold">{th?'แผนเที่ยวรายวัน':'Day-by-day itinerary'}</p><TripTimelineMap key={message.id} th={th} days={message.plan.completeness?.requestedDays??message.plan.days?.length??1} stops={planStops(message.plan)} available={[]} verifiedRoad={message.plan.completeness?.status==='complete'}/>{message.plan.recovery?.sources&&<p className="text-xs text-muted-foreground">{Object.entries(message.plan.recovery.sources).map(([d,s])=>`${th?'วันที่':'Day'} ${d}: ${s==='ai'?'AI':s==='smart'?'Smart Planner':s==='hybrid'?'AI + Smart Planner':s==='google'?'Google Maps':'Partial'}`).join(' · ')}</p>}</div>}
+      {message.plan&&<div className="mt-4 w-full min-w-0 max-w-full space-y-3 overflow-hidden border-t pt-3"><p className="font-semibold">{th?'แผนเที่ยวรายวัน':'Day-by-day itinerary'}</p><TripTimelineMap key={message.id} th={th} days={message.plan.completeness?.requestedDays??message.plan.days?.length??1} stops={planStops(message.plan)} available={[]} verifiedRoad={message.plan.completeness?.status==='complete'}/><TripCatalogueReferences th={th} places={message.plan.catalogueEvidence}/>{message.plan.recovery?.sources&&<p className="text-xs text-muted-foreground">{Object.entries(message.plan.recovery.sources).map(([d,s])=>`${th?'วันที่':'Day'} ${d}: ${s==='ai'?'AI':s==='smart'?'Smart Planner':s==='hybrid'?'AI + Smart Planner':s==='google'?'Google Maps':'Partial'}`).join(' · ')}</p>}</div>}
      </div>
      {message.role==='user'&&<span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted"><UserRound className="h-4 w-4"/></span>}
     </div>)}
