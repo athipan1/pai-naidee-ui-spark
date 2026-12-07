@@ -3,6 +3,9 @@ export type RouteChoice = {
   title: string;
   destinationId: string;
   estimatePerPerson: number | null;
+  knownPerPerson?: number;
+  missingFareCount?: number;
+  fareSources?: Array<{name:string;url:string}>;
 };
 
 export type RouteLedger = { total: number; outbound: number; balance: number; estimated: boolean };

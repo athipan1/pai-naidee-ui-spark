@@ -12,6 +12,7 @@ const { registerPlaceDiscovery } = require('./place-discovery.cjs');
 const { registerGoogleDiscovery } = require('./google-place-discovery.cjs');
 const { registerGeoapifyDiscovery } = require('./geoapify-place-discovery.cjs');
 const { registerAiTripRoutes } = require('./ai-trip-plan.cjs');
+const { readTripAdmission } = require('./trip-budget.cjs');
 const { retrieveKnowledge, registerKnowledgeRoute } = require('./trip-knowledge.cjs');
 const { registerBasicTripRoadRoutes } = require('./basic-trip-road.cjs');
 const { registerAiHealthRoutes } = require('./ai-health-check.cjs');
@@ -83,6 +84,7 @@ registerGeoapifyDiscovery(app, { getSql, requireAdmin });
 registerAiTripRoutes(app, { listPlaces,getSql,
   readKnowledge: (message, province) => retrieveKnowledge(getSql(),message,province),
   hydrateKnowledge:listDiscoveryBatch,
+  readAdmissionPrices:ids=>readTripAdmission(getSql,ids),
 });
 require('./trip-intent.cjs').registerTripIntentRoute(app);
 registerBasicTripRoadRoutes(app, { listPlaces });

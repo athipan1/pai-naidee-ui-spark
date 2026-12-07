@@ -5,7 +5,7 @@ const field = 'mt-1 w-full min-h-11 rounded-lg border bg-background px-3 text-ba
 const primary = 'min-h-11 rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50';
 
 export default function TripRouteBudget({ th, choice, initialBudget, initialOutbound, ledger, arrival,
-  onSave, onEdit, onContinue, pending }: {
+  onSave, onEdit, onContinue, pending, knownOutbound, cheaper, onChooseCheaper }: {
   th: boolean;
   choice: RouteChoice;
   initialBudget: number | null;
@@ -16,6 +16,9 @@ export default function TripRouteBudget({ th, choice, initialBudget, initialOutb
   onEdit: () => void;
   onContinue: () => void;
   pending: boolean;
+  knownOutbound?: number;
+  cheaper?: {choice:RouteChoice;saving:number};
+  onChooseCheaper?: () => void;
 }) {
   const id = useId();
   const l = (thai: string, en: string) => th ? thai : en;
@@ -48,6 +51,7 @@ export default function TripRouteBudget({ th, choice, initialBudget, initialOutb
         'กรอกค่าเดินทางขาไปรวมทุกคนและทุกช่วงตามที่เช็กมา ระบบจะยังไม่หักงบจนกว่าจะได้ยอดครบ',
         'Enter the checked outbound fare for everyone and all legs. Nothing is deducted until the amounts are entered.',
       )}</p>
+      {!!knownOutbound&&<p>{l('ขาไปเฉพาะช่วงที่ทราบราคา','Known outbound legs only')}: {amountLabel(knownOutbound)} {l('(ประมาณ ยังไม่ได้หักจากงบ)','(estimate, not deducted yet)')}</p>}
       <label className="block">{l('งบรวมของทริป (บาท)', 'Total trip budget (THB)')}
         <input className={field} inputMode="decimal" value={budget} onChange={e => setBudget(e.target.value)} maxLength={16} required />
       </label>
@@ -64,7 +68,10 @@ export default function TripRouteBudget({ th, choice, initialBudget, initialOutb
         <p className="font-semibold">{ledger.balance < 0 ? l('เกินงบ', 'Over budget') : l('งบคงเหลือ', 'Budget left')}: {amountLabel(Math.abs(ledger.balance))}</p>
         <p className="text-xs text-muted-foreground">{l('ยอดที่หักเป็นเฉพาะขาไป ยังไม่รวมขากลับ', 'Only the outbound journey has been deducted, not the return.')}</p>
       </div>
-      {ledger.balance > 0 ? <>
+      {cheaper&&onChooseCheaper&&<button type="button" className="min-h-11 rounded-lg border px-3 font-semibold" onClick={onChooseCheaper}>
+       {l(`ลอง ${cheaper.choice.title} · ประหยัดประมาณ ${amountLabel(cheaper.saving)}`, `Try ${cheaper.choice.title} · save about ${amountLabel(cheaper.saving)}`)}
+      </button>}
+      {ledger.balance >= 0 ? <>
         <p className="font-medium">{l(`พอถึง${arrival}แล้วจะเที่ยวต่อยังไง?`, `How would you like to explore ${arrival} after arriving?`)}</p>
         <button type="button" className={primary} disabled={pending} onClick={onContinue}>
           {l('จัดแผนต่อด้วยงบที่เหลือ', 'Plan the rest with the remaining budget')}
@@ -74,5 +81,8 @@ export default function TripRouteBudget({ th, choice, initialBudget, initialOutb
         {l('แก้งบหรือค่าเดินทาง', 'Edit budget or fares')}
       </button>
     </>}
+    {((!ledger&&knownOutbound)||ledger?.estimated)&&!!choice.fareSources?.length&&<ul className="space-y-1 text-xs">
+     {choice.fareSources.map(source=><li key={source.url}><a href={source.url} target="_blank" rel="noreferrer" className="underline">{l('อ้างอิงราคา','Fare source')} · {source.name}</a></li>)}
+    </ul>}
   </section>;
 }

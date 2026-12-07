@@ -1,4 +1,5 @@
 'use strict';
+const { itemizeTripBudget } = require('./trip-budget.cjs');
 const { createRateLimiter } = require('./security.cjs');
 const { buildModelPayload } = require('./ai-model-gateway.cjs');
 const { getActiveAiConfig } = require('./ai-model-settings.cjs');
@@ -114,9 +115,10 @@ async function roadLeg(a,b,mode) {
 function validateRequest(body) {
   if(!body||typeof body.message!=='string'||body.message.trim().length<8||body.message.length>500) return null;
   if(typeof body.province!=='string'||body.province.length>80||!body.province.trim()) return null;
+  if((typeof body.budget!=='number'&&typeof body.budget!=='string')||String(body.budget).trim()==='')return null;
   const days=Number(body.days),people=Number(body.people),budget=Number(body.budget);
-  if(!Number.isInteger(days)||days<1||days>5||!Number.isInteger(people)||people<1||people>10||!Number.isFinite(budget)||budget<500||budget>500000) return null;
-  return {message:body.message.trim(),province:body.province.trim(),days,people,budget,transport:body.transport==='public'?'public':'car'};
+  if(!Number.isInteger(days)||days<1||days>5||!Number.isInteger(people)||people<1||people>10||!Number.isFinite(budget)||budget<0||budget>500000) return null;
+  return {message:body.message.trim(),province:body.province.trim(),days,people,budget,transport:body.transport==='public'?'public':'car',...(body.budgetPreference==='free_admission'?{budgetPreference:'free_admission'}:{})};
 }
 
 function requestPreferences(message) {
@@ -221,7 +223,7 @@ function selectTripCandidates(places,input,preferences,knowledge=new Map()) {
   }
   return selected;
 }
-function registerAiTripRoutes(app,{listPlaces,getSql,readKnowledge,hydrateKnowledge,reserveGoogleQuota = kind => reserveGoogleDailyQuota(kind,getSql)}) {
+function registerAiTripRoutes(app,{listPlaces,getSql,readKnowledge,hydrateKnowledge,readAdmissionPrices,reserveGoogleQuota = kind => reserveGoogleDailyQuota(kind,getSql)}) {
   const limiter=createRateLimiter({windowMs:60_000,max:3,keyPrefix:'ai-trip'});
   app.post('/api/ai/trip-plan',limiter,async(req,res)=>{
     const input=validateRequest(req.body);
@@ -255,19 +257,28 @@ function registerAiTripRoutes(app,{listPlaces,getSql,readKnowledge,hydrateKnowle
         }
       }
       const candidates=selectTripCandidates(pages,input,preferences,knowledge);
+      const readQuotes=async ids=>{
+        if(!readAdmissionPrices||!ids.length)return new Map();
+        try{return await readAdmissionPrices(ids);}catch{return new Map();}
+      };
+      const freeOnly=input.budgetPreference==='free_admission';
+      const quotes=await readQuotes(candidates.map(p=>String(p.id)));
+      const eligible=freeOnly?candidates.filter(p=>quotes.get(String(p.id))?.unitAmount===0):candidates;
+      if(freeOnly&&!eligible.length)return res.status(422).json({code:'NO_VERIFIED_FREE_ADMISSION',
+        error:'No recently verified free-admission places match these trip constraints.'});
       // An empty local catalog or a malformed/unavailable AI response must not
       // prevent the verified Smart Planner (and opt-in Google supplement) from
       // attempting an itinerary. Never pass Google content to the LLM.
       let proposed=null,aiFailure=null;
-      if(candidates.length){
-        try {proposed=await proposePlan({...input,places:candidates,getSql,knowledge});}
+      if(eligible.length){
+        try {proposed=await proposePlan({...input,places:eligible,getSql,knowledge});}
         catch(error){
           if(error.code==='UPSTREAM_FAILURE')logProviderError(error,error.meta?.model||null);
           aiFailure=typeof error.code==='string'&&/^[A-Z_]{3,40}$/.test(error.code)?error.code:'UPSTREAM_FAILURE';
           logAiEvent(aiFailure,error.meta||{model:'unknown'});
         }
       }
-      let lookup=new Map(candidates.map(p=>[String(p.id),p]));
+      let lookup=new Map(eligible.map(p=>[String(p.id),p]));
       const seen=new Set(), itinerary=[];
       for(let day=1;day<=input.days;day++){
         const modelDay=Array.isArray(proposed?.days)?proposed.days.find(d=>d?.day===day):null;
@@ -283,23 +294,23 @@ function registerAiTripRoutes(app,{listPlaces,getSql,readKnowledge,hydrateKnowle
       let checked=itinerary.length?await enforceTripConstraints(itinerary,lookup,input,preferences):{days:[],warnings:[],rejected:[]};
       if(aiFailure)checked.warnings.push('AI was unavailable or returned invalid data; Smart Planner attempted a verified itinerary instead.');
       if(catalogUnavailable)checked.warnings.push('The local place catalog could not be reached; available external destinations were checked instead.');
-      if(!candidates.length)checked.warnings.push('No validated local destinations were found; external places are used only if enabled and verified.');
+      if(!eligible.length)checked.warnings.push('No validated local destinations were found; external places are used only if enabled and verified.');
       // Preserve verified AI days; Smart Planner fills only missing or invalid days.
       let recovery=null;
       const originalCompleteness=evaluateTripCompleteness(checked.days,input.days,lookup);
       if(originalCompleteness.status!=='complete'&&input.transport==='car'){
         const {recoverIncrementally}=require('./hybrid-trip-recovery.cjs');
-        const hybrid=await recoverIncrementally({days:checked.days,requestedDays:input.days,candidates,lookup,transport:input.transport,maxRoadMinutes:preferences.maxRoadMinutes,maxStopsPerDay:proposed?3:2});
+        const hybrid=await recoverIncrementally({days:checked.days,requestedDays:input.days,candidates:eligible,lookup,transport:input.transport,maxRoadMinutes:preferences.maxRoadMinutes,maxStopsPerDay:proposed?3:2});
         checked={...checked,days:hybrid.days,warnings:[...checked.warnings,hybrid.status==='complete'?'Smart Planner filled missing days without replacing verified AI days.':'Some days could not be filled with verified road routes.']};
         recovery={status:hybrid.status==='complete'?'incremental_complete':'incremental_partial',originalReasons:originalCompleteness.reasons,keptDays:hybrid.keptDays,filledDays:hybrid.filledDays,sources:hybrid.sources,diagnostics:hybrid.diagnostics};
       }
       // The LLM sees only first-party/licensed candidates. Search Google Places
       // after that step, on demand, and recover missing days deterministically.
       // Never persist Google result content or send it back to OpenRouter.
-      if(input.transport==='car'&&googleTripEnabled()&&evaluateTripCompleteness(checked.days,input.days,lookup).status!=='complete'){
+      if(input.transport==='car'&&!freeOnly&&googleTripEnabled()&&evaluateTripCompleteness(checked.days,input.days,lookup).status!=='complete'){
         const google=await searchGoogleTripPlaces({province:input.province,nature:preferences.nature},fetch,reserveGoogleQuota);
         if(google.length){
-          const combined=mergeTripCandidates(candidates,google);
+          const combined=mergeTripCandidates(eligible,google);
           lookup=new Map(combined.map(p=>[String(p.id),p]));
           const {recoverIncrementally}=require('./hybrid-trip-recovery.cjs');
           const supplemented=await recoverIncrementally({days:checked.days,requestedDays:input.days,candidates:combined,lookup,transport:input.transport,maxRoadMinutes:preferences.maxRoadMinutes,maxStopsPerDay:2},createTripRoute(roadLeg,reserveGoogleQuota));
@@ -314,14 +325,11 @@ function registerAiTripRoutes(app,{listPlaces,getSql,readKnowledge,hydrateKnowle
         }
       }
       if(!checked.days.length) return res.status(422).json({error:'Not enough verified places or road routes are available for this province. Try another destination or relax the travel constraints.',code:'NO_VERIFIED_ITINERARY',requestedDays:input.days,plannedDays:0});
-      // Explicitly label allocations as assumptions, never claim merchant quotes.
-      const estimated={meals:Math.round(input.budget*.3),transport:Math.round(input.budget*.3),
-        accommodation:Math.round(input.budget*.25),activities:Math.round(input.budget*.15)};
-      const total=Object.values(estimated).reduce((a,b)=>a+b,0);
-      const warnings=['Budget uses planning assumptions, not actual quotes.',...checked.warnings];
+      const budget=itemizeTripBudget({days:checked.days,people:input.people,requested:input.budget,quotes,alternatives:candidates});
+      const warnings=['Known admission costs are itemized; transport, accommodation and meal prices may still be missing.',...checked.warnings];
       if(checked.days.some(d=>d.stops.some(s=>s.openingHours.status!=='sourced'))) warnings.push('Some opening hours are unverified.');
       if(checked.days.some(d=>d.legs.some(l=>l.road.status!=='verified_route'))) warnings.push('Some road routes could not be verified.');
-      if(total>input.budget) warnings.push('Estimated budget exceeds requested cap.');
+      if(budget.status==='over_budget') warnings.push('Known charges alone exceed the available budget.');
       const completeness=evaluateTripCompleteness(checked.days,input.days,lookup);
       const catalogueIds=[...new Set(checked.days.flatMap(day=>day.stops).filter(stop=>!isGooglePlace(stop))
         .map(stop=>String(stop.id)).filter(id=>knowledge.has(id)))];
@@ -329,7 +337,7 @@ function registerAiTripRoutes(app,{listPlaces,getSql,readKnowledge,hydrateKnowle
         id,name:row.name,nameLocal:row.nameLocal,province:row.province,sourceUrl:row.sourceUrl,verifiedAt:row.verifiedAt,
       };});
       return res.json({catalogueEvidence,status:completeness.status,completeness,provider:aiFailure||!proposed?'smart_fallback':recovery?'hybrid_ai_smart':'openrouter',recovery,province:input.province,days:checked.days,
-        budget:{requested:input.budget,estimatedTotal:total,categories:estimated,verifiedPrices:false},
+        budget,
         validation:{coordinates:'verified_bounds',openingHours:checked.days.every(d=>d.stops.every(s=>s.openingHours.status==='sourced'))?'sourced':'partially_unverified',warnings}});
     }catch(error){console.error('AI trip API error:',error.message);return res.status(503).json({error:'Trip planning service unavailable.'});}
   });
