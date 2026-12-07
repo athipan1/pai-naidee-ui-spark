@@ -84,6 +84,7 @@ registerAiTripRoutes(app, { listPlaces,getSql,
   readKnowledge: (message, province) => retrieveKnowledge(getSql(),message,province),
   hydrateKnowledge:listDiscoveryBatch,
 });
+require('./trip-intent.cjs').registerTripIntentRoute(app);
 registerBasicTripRoadRoutes(app, { listPlaces });
 registerAiHealthRoutes(app, { requireAdmin,getSql });
 registerKnowledgeRoute(app,{getSql,getPlaceById});
