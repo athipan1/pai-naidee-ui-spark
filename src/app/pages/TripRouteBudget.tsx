@@ -1,0 +1,78 @@
+import { useId, useState, type FormEvent } from 'react';
+import { makeRouteLedger, parseMoney, type RouteChoice, type RouteLedger } from '@/shared/transport/routeBudget';
+
+const field = 'mt-1 w-full min-h-11 rounded-lg border bg-background px-3 text-base';
+const primary = 'min-h-11 rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50';
+
+export default function TripRouteBudget({ th, choice, initialBudget, initialOutbound, ledger, arrival,
+  onSave, onEdit, onContinue, pending }: {
+  th: boolean;
+  choice: RouteChoice;
+  initialBudget: number | null;
+  initialOutbound: number | null;
+  ledger: RouteLedger | null;
+  arrival: string;
+  onSave: (ledger: RouteLedger) => void;
+  onEdit: () => void;
+  onContinue: () => void;
+  pending: boolean;
+}) {
+  const id = useId();
+  const l = (thai: string, en: string) => th ? thai : en;
+  const [budget, setBudget] = useState(initialBudget?.toString() ?? '');
+  const [outbound, setOutbound] = useState(initialOutbound?.toString() ?? '');
+  const [error, setError] = useState('');
+  const money = (amount: number) => new Intl.NumberFormat(th ? 'th-TH' : 'en-TH', { maximumFractionDigits: 2 }).format(amount);
+  const amountLabel = (amount: number) => l(`${money(amount)} บาท`, `${money(amount)} THB`);
+
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const total = parseMoney(budget), fare = parseMoney(outbound);
+    const updated = total === null || fare === null ? null : makeRouteLedger(total, fare);
+    if (!updated) {
+      setError(l('กรอกงบรวมมากกว่า 0 และค่าเดินทางที่เป็นตัวเลขไม่เกิน 500,000 บาท',
+        'Enter a positive trip budget and a valid fare of up to 500,000 THB.'));
+      return;
+    }
+    setError('');
+    onSave(updated);
+  }
+
+  return <section aria-labelledby={id} className="min-w-0 space-y-3 rounded-2xl border border-teal-700/40 bg-card p-4 text-sm">
+    <div>
+      <h2 id={id} className="text-base font-semibold">{l('งบหลังเลือกเส้นทาง', 'Budget for the selected route')}</h2>
+      <p className="text-muted-foreground">{choice.title}</p>
+    </div>
+    {!ledger && <form onSubmit={save} className="space-y-3">
+      <p className="text-muted-foreground">{l(
+        'กรอกค่าเดินทางขาไปรวมทุกคนและทุกช่วงตามที่เช็กมา ระบบจะยังไม่หักงบจนกว่าจะได้ยอดครบ',
+        'Enter the checked outbound fare for everyone and all legs. Nothing is deducted until the amounts are entered.',
+      )}</p>
+      <label className="block">{l('งบรวมของทริป (บาท)', 'Total trip budget (THB)')}
+        <input className={field} inputMode="decimal" value={budget} onChange={e => setBudget(e.target.value)} maxLength={16} required />
+      </label>
+      <label className="block">{l('ค่าเดินทางขาไปรวมทุกคน (บาท)', 'Outbound transport for everyone (THB)')}
+        <input className={field} inputMode="decimal" value={outbound} onChange={e => setOutbound(e.target.value)} maxLength={16} required />
+      </label>
+      {error && <p role="alert" className="text-destructive">{error}</p>}
+      <button type="submit" className={primary}>{l('บันทึกแล้วคำนวณงบ', 'Save and calculate budget')}</button>
+    </form>}
+    {ledger && <>
+      <div aria-live="polite" className="space-y-1">
+        <p>{l('งบรวม', 'Trip budget')}: {amountLabel(ledger.total)}</p>
+        <p>{l('หักค่าเดินทางขาไป', 'Outbound transport deducted')}: {amountLabel(ledger.outbound)}{ledger.estimated && l(' (ประมาณ)', ' (estimate)')}</p>
+        <p className="font-semibold">{ledger.balance < 0 ? l('เกินงบ', 'Over budget') : l('งบคงเหลือ', 'Budget left')}: {amountLabel(Math.abs(ledger.balance))}</p>
+        <p className="text-xs text-muted-foreground">{l('ยอดที่หักเป็นเฉพาะขาไป ยังไม่รวมขากลับ', 'Only the outbound journey has been deducted, not the return.')}</p>
+      </div>
+      {ledger.balance > 0 ? <>
+        <p className="font-medium">{l(`พอถึง${arrival}แล้วจะเที่ยวต่อยังไง?`, `How would you like to explore ${arrival} after arriving?`)}</p>
+        <button type="button" className={primary} disabled={pending} onClick={onContinue}>
+          {l('จัดแผนต่อด้วยงบที่เหลือ', 'Plan the rest with the remaining budget')}
+        </button>
+      </> : <p>{l('ปรับงบหรือเลือกเส้นทางอื่นก่อนจัดแผนต่อ', 'Adjust your budget or choose another route before continuing.')}</p>}
+      <button type="button" className="block min-h-11 text-sm font-medium underline" onClick={onEdit}>
+        {l('แก้งบหรือค่าเดินทาง', 'Edit budget or fares')}
+      </button>
+    </>}
+  </section>;
+}

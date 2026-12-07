@@ -28,7 +28,7 @@ test.beforeEach(async ({ page }) => {
     return route.fulfill({json:{id,name:stop?.name||'Fixture place',nameLocal:stop?.nameLocal||'สถานที่จำลอง',province:'เชียงใหม่',category:'Nature',rating:0,reviewCount:0,description:'Fixture',tags:[],images:[],image:'/placeholder-attraction.svg',mediaCredits:[],coordinates:stop?.coordinates||{lat:18.8,lng:98.9}}});
   });
   await page.route('**/api/places/facets', route => route.fulfill({ json: {
-    provinces: ['เชียงใหม่'], categories: ['Nature', 'Culture'],
+    provinces: ['เชียงใหม่', 'สุราษฎร์ธานี', 'กรุงเทพมหานคร', 'ระยอง'], categories: ['Nature', 'Culture'],
   } }));
   await page.route('**/api/ai/trip-plan', route => route.fulfill({ json: chiangMaiPlan }));
 });
@@ -179,4 +179,107 @@ test('Google Places supplemented days show attribution and external Google map w
   expect(browserErrors).toEqual([]);
   await expect(page.getByText('Oops! Something went wrong')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+});
+
+test('hub graph compares coach and flight from the trip chat without skipping terminal transfers', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/trip-planner');
+  const send = page.getByRole('button', { name: 'ส่งข้อความ' });
+  const chat = page.getByRole('textbox', { name: 'ข้อความถึง PaiNaiDee AI' });
+  await chat.fill('ตอนนี้อยู่ ระยอง อยากไปเที่ยวเขาสก สุราษฎร์ธานี');
+  await send.click();
+  const inbound = page.getByRole('region', { name: 'เดินทางไปเขาสกยังไง?' });
+  await inbound.getByRole('button', { name: 'รถสาธารณะ' }).click();
+  const ticket = inbound.getByRole('article', { name: 'รถทัวร์ตั๋วเดียวถึงเขาสก' });
+  const ticketLink = ticket.getByRole('link', { name: /BusX/ });
+  await expect(ticket.getByText('เปลี่ยนรถที่สถานีเดิมในตั๋วเดียว')).toBeVisible();
+  await expect(ticket.getByText('จองแยก 2 ช่วง', { exact: true })).toBeVisible();
+  await expect(ticket.getByText('เช็กราคาบางช่วง', { exact: true })).toBeVisible();
+  await expect(ticket.getByText(/ยังรวมค่าเดินทางไม่ได้/)).toBeHidden();
+  await expect(ticket.getByText(/รถช่วงแรกไปจุดขึ้นรถทัวร์ต้องจองแยก/)).toBeHidden();
+  await expect(inbound.locator('details[open]')).toHaveCount(0);
+  await expect(ticketLink).toHaveCount(0);
+  await ticket.getByText('ดูรายละเอียด', { exact: true }).click();
+  await expect(inbound.locator('details[open]')).toHaveCount(1);
+  await expect(ticket.getByText(/ยังรวมค่าเดินทางไม่ได้/)).toBeVisible();
+  await expect(ticket.getByText(/เปลี่ยนรถที่ สถานีขนส่งสุราษฎร์ธานี โดยไม่ต้องย้ายสถานี/)).toBeVisible();
+  await expect(ticket.getByText(/รถช่วงแรกไปจุดขึ้นรถทัวร์ต้องจองแยก/)).toBeVisible();
+  await expect(ticket.getByText(/สายใต้ใหม่ → ศาลาปากทางเข้าเขาสก/)).toBeVisible();
+  await expect(inbound.getByRole('link', { name: /BusX/ })).toHaveCount(1);
+  await expect(ticket.getByRole('link', { name: /BusX/ })).toHaveAttribute('href', /\/718429$/);
+  await ticket.getByText('ซ่อนรายละเอียด', { exact: true }).click();
+  await expect(ticketLink).toHaveCount(0);
+  const ground = inbound.getByRole('article', { name: 'รถทัวร์ + รถต่อ' });
+  const flight = inbound.getByRole('article', { name: 'เครื่องบิน + รถต่อ' });
+  await ground.getByText('ดูรายละเอียด', { exact: true }).click();
+  await expect(ground.getByText(/สถานีขนส่งสุราษฎร์ธานี → สำนักงานพันทิพย์/)).toBeVisible();
+  await expect(ground.getByText(/ต้องเปลี่ยนจุดขึ้นรถและจัดรถต่อเอง/)).toBeVisible();
+  await flight.getByText('ดูรายละเอียด', { exact: true }).click();
+  await expect(flight.getByText(/สุวรรณภูมิ \(BKK\) → สนามบินสุราษฎร์ธานี \(URT\)/)).toBeVisible();
+  await expect(flight.getByRole('link', { name: /Vietjet/ })).toHaveAttribute('href', /vietjetair\.com/);
+  await expect(flight.getByText(/ยังรวมค่าเดินทางไม่ได้/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+
+  await inbound.getByRole('textbox', { name: 'จังหวัดต้นทาง' }).fill('เชียงใหม่');
+  await expect(inbound.getByRole('status')).toContainText('ยังไม่มีข้อมูลจุดต่อรถครบ');
+  await expect(inbound.getByRole('article')).toHaveCount(0);
+  await chat.fill('เปลี่ยนไปท่าเรือดอนสัก');
+  await send.click();
+  const donsak = page.getByRole('region', { name: 'เดินทางไปท่าเรือซีทราน ดอนสักยังไง?' });
+  await donsak.getByRole('button', { name: 'รถสาธารณะ' }).click();
+  await donsak.getByRole('article', { name: 'เครื่องบิน + รถต่อ' }).getByText('ดูรายละเอียด', { exact: true }).click();
+  await expect(donsak.getByText(/สนามบินสุราษฎร์ธานี \(URT\) → ท่าเรือซีทราน ดอนสัก/)).toBeVisible();
+  await expect(inbound).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('the trip planner uses the attraction province rather than the stated origin', async ({ page }) => {
+  let requestedProvince: unknown;
+  await page.route('**/api/ai/trip-plan', route => {
+    requestedProvince = route.request().postDataJSON().province;
+    return route.fulfill({ json: { ...chiangMaiPlan, province: 'สุราษฎร์ธานี' } });
+  });
+  await page.goto('/trip-planner');
+  await page.getByRole('textbox', { name: 'ข้อความถึง PaiNaiDee AI' }).fill('อยู่ระยอง อยากไปเที่ยวเขาสก 3 วัน งบ 5000 บาท');
+  await page.getByRole('button', { name: 'ส่งข้อความ' }).click();
+  await expect(page.getByText(/สุราษฎร์ธานี · 3 วัน/)).toBeVisible();
+  expect(requestedProvince).toBe('สุราษฎร์ธานี');
+});
+
+test('choosing a route records the fare, subtracts once and uses the balance for the next itinerary', async ({ page }) => {
+  const calls: Array<{ budget:number; people:number; province:string; transport:string; days:number }> = [];
+  await page.route('**/api/ai/trip-plan', route => {
+    calls.push(route.request().postDataJSON());
+    return route.fulfill({json: {...chiangMaiPlan, province:'สุราษฎร์ธานี'}});
+  });
+  await page.goto('/trip-planner');
+  const chat=page.getByRole('textbox',{name:'ข้อความถึง PaiNaiDee AI'});
+  const send=page.getByRole('button',{name:'ส่งข้อความ'});
+  await chat.fill('อยู่ระยอง อยากไปเที่ยวเขาสก งบ 5,000 บาท ไป 2 คน');
+  await send.click();
+  await page.getByRole('button',{name:'รถสาธารณะ',exact:true}).click();
+  const ticket=page.getByRole('article',{name:'รถทัวร์ตั๋วเดียวถึงเขาสก'});
+  await expect(ticket.getByRole('link',{name:/BusX/})).toHaveCount(0);
+  await ticket.getByRole('button',{name:'เลือกเส้นทางนี้',exact:true}).click();
+  await expect(page).toHaveURL(/\/trip-planner$/);
+  const budget=page.getByRole('region',{name:'งบหลังเลือกเส้นทาง'});
+  await expect(budget.getByLabel('งบรวมของทริป (บาท)')).toHaveValue('5000');
+  await expect(budget.getByText(/งบคงเหลือ:/)).toHaveCount(0);
+  expect(calls).toHaveLength(0);
+  await budget.getByLabel('ค่าเดินทางขาไปรวมทุกคน (บาท)').fill('1,250');
+  await budget.getByRole('button',{name:'บันทึกแล้วคำนวณงบ'}).click();
+  await expect(budget.getByText('หักค่าเดินทางขาไป: 1,250 บาท')).toBeVisible();
+  await expect(budget.getByText('งบคงเหลือ: 3,750 บาท')).toBeVisible();
+  await expect(budget.getByText('พอถึงสุราษฎร์ฯแล้วจะเที่ยวต่อยังไง?')).toBeVisible();
+  await budget.getByRole('button',{name:'จัดแผนต่อด้วยงบที่เหลือ'}).click();
+  await expect(page.getByText('อยากเที่ยวกี่วันครับ? (1–5 วัน)').last()).toBeVisible();
+  expect(calls).toHaveLength(0);
+  await chat.fill('อยากเที่ยวธรรมชาติ 2 วัน');
+  await send.click();
+  await expect(page.getByText(/งบหลังหักค่าเดินทางขาไป/)).toBeVisible();
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toMatchObject({budget:3750,people:2,province:'สุราษฎร์ธานี',transport:'public',days:2});
+  await page.getByRole('button',{name:'เริ่มแชตใหม่'}).click();
+  await expect(budget).toHaveCount(0);
 });
