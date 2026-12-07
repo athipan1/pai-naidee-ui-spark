@@ -283,3 +283,25 @@ test('choosing a route records the fare, subtracts once and uses the balance for
   await page.getByRole('button',{name:'เริ่มแชตใหม่'}).click();
   await expect(budget).toHaveCount(0);
 });
+
+test('place knowledge renders dated evidence and refuses to invent missing fees',async({page})=>{
+ await page.route('**/api/ai/trip-knowledge',route=>{
+  expect(route.request().postDataJSON()).toEqual({question:'วัดอรุณเปิดกี่โมง ค่าเข้าเท่าไหร่'});
+  if(route.request().url().includes('.up.railway.app/'))return route.abort(); // Preview CORS fallback.
+  return route.fulfill({json:{status:'partial',method:'catalog',requested:{hours:true,fees:true},places:[{
+   id:'curated-wat-arun',name:'Wat Arun',nameLocal:'วัดอรุณ',province:'กรุงเทพมหานคร',category:'วัด',summary:'',
+   facts:{openingHours:{text:'08.00–17.00 น.',sourceUrl:'https://park.example.test/hours',checkedAt:'2026-12-01'},admissionFee:null}
+  }]}});
+ });
+ await page.goto('/trip-planner');
+ await page.getByText('ถามข้อมูลสถานที่',{exact:true}).click();
+ const panel=page.getByRole('region',{name:'ค้นจากคลังไปไหนดี'});
+ await panel.getByRole('textbox',{name:'คำถามเกี่ยวกับสถานที่'}).fill('วัดอรุณเปิดกี่โมง ค่าเข้าเท่าไหร่');
+ await panel.getByRole('button',{name:'ค้นจากคลัง'}).click();
+ await expect(panel.getByRole('link',{name:'วัดอรุณ'})).toHaveAttribute('href','/attraction/curated-wat-arun');
+ await expect(panel.getByRole('link',{name:'ดูแหล่งข้อมูล'})).toHaveAttribute('href','https://park.example.test/hours');
+ await expect(panel.getByText('08.00–17.00 น.')).toBeVisible();
+ await expect(panel.getByText('ยังไม่มีข้อมูลล่าสุดที่ยืนยันได้')).toBeVisible();
+ await expect(page.getByRole('textbox',{name:'ข้อความถึง PaiNaiDee AI'})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+});

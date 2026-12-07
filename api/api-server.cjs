@@ -44,6 +44,7 @@ const supabase = supabaseUrl && supabaseKey
 const requireContentManager = createRoleGuard(supabase, ['admin', 'editor']);
 const requireAdmin = createRoleGuard(supabase, ['admin']);
 const talkRateLimit = createRateLimiter({ windowMs: 60_000, max: 30, keyPrefix: 'talk' });
+require('./trip-knowledge-public.cjs').registerPublicKnowledgePreview(app);
 
 // --- Multer Setup for File Uploads ---
 const storage = multer.memoryStorage();
