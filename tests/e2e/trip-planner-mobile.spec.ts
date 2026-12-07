@@ -360,3 +360,51 @@ test('place knowledge renders dated evidence and refuses to invent missing fees'
  await expect(page.getByRole('textbox',{name:'ข้อความถึง PaiNaiDee AI'})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
 });
+
+test('expense ledger deducts selected route, shows sourced charges, and replans for free admission when over budget',async({page})=>{
+ const calls:Array<{budget:number;budgetPreference?:string}>=[];
+ const paid={id:'khao-entry',name:'Khao Sok Entrance',nameLocal:'ทางเข้าเขาสก',province:'สุราษฎร์ธานี',coordinates:{lat:8.91,lng:98.53}};
+ const free={...paid,id:'local-free',name:'Free nature walk',nameLocal:'จุดเดินเล่นเข้าฟรี'};
+ await page.route('**/api/ai/trip-plan',route=>{
+  const request=route.request().postDataJSON();
+  calls.push(request);
+  const isFree=request.budgetPreference==='free_admission';
+  const place=isFree?free:paid;
+  return route.fulfill({json:{
+   province:'สุราษฎร์ธานี',provider:'ai',completeness:{status:'partial',requestedDays:1,plannedDays:1},
+   days:[{day:1,stops:[place]}],
+   budget:{method:'itemized',estimatedTotal:null,admissions:[
+    {id:place.id,name:place.nameLocal,amount:isFree?0:200,sourceUrl:'https://park.example.test/admission',checkedAt:'2026-12-06'},
+   ],freeAlternatives:[{id:free.id,name:free.nameLocal,sourceUrl:'https://park.example.test/free',checkedAt:'2026-12-06'}]},
+  }});
+ });
+ await page.goto('/trip-planner');
+ const text=page.getByRole('textbox',{name:'ข้อความถึง PaiNaiDee AI'});
+ const send=page.getByRole('button',{name:'ส่งข้อความ'});
+ await text.fill('อยู่ระยอง อยากไปเที่ยวเขาสก งบ 2,000 บาท');
+ await send.click();
+ await page.getByRole('button',{name:'รถสาธารณะ',exact:true}).click();
+ await page.getByRole('article',{name:'รถทัวร์ตั๋วเดียวถึงเขาสก'}).getByRole('button',{name:'เลือกเส้นทางนี้',exact:true}).click();
+ const ride=page.getByRole('region',{name:'งบหลังเลือกเส้นทาง'});
+ await ride.getByLabel('ค่าเดินทางขาไปรวมทุกคน (บาท)').fill('1200');
+ await ride.getByRole('button',{name:'บันทึกแล้วคำนวณงบ'}).click();
+ await expect(ride.getByText('งบคงเหลือ: 800 บาท')).toBeVisible();
+ const itemized=page.getByRole('region',{name:'งบทริปตามรายการ'});
+ await itemized.getByText('กรอกค่าใช้จ่ายที่เช็กมาเอง',{exact:true}).click();
+ await itemized.getByLabel('ค่าที่พักทุกคืน').fill('700');
+ await text.fill('เปลี่ยนเป็น 1 วัน');
+ await send.click();
+ // Answering the initial missing day count does not erase a quote the user entered.
+ await expect(page.getByText('แผนเที่ยวรายวัน').last()).toBeVisible();
+ await expect(itemized.getByLabel('ค่าที่พักทุกคืน')).toHaveValue('700');
+ await expect(itemized.getByText('ยอดที่ทราบแล้ว: 2,100 บาท')).toBeVisible();
+ await expect(itemized.getByText('ต้องลดอย่างน้อย: 100 บาท')).toBeVisible();
+ await itemized.getByText('ดูค่าเข้าแต่ละสถานที่',{exact:true}).click();
+ await expect(itemized.getByRole('link',{name:/แหล่งอ้างอิง/}).first()).toHaveAttribute('href','https://park.example.test/admission');
+ await itemized.getByRole('button',{name:'จัดแผนใหม่โดยเน้นที่เข้าฟรี'}).click();
+ await expect(itemized.getByText('ยอดที่ทราบแล้ว: 1,900 บาท')).toBeVisible();
+ await expect(itemized.getByText('ยังสรุปงบทั้งทริปไม่ได้')).toBeVisible();
+ expect(calls).toHaveLength(2);
+ expect(calls[1]).toMatchObject({budget:100,budgetPreference:'free_admission'});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+});

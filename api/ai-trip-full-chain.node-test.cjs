@@ -8,10 +8,11 @@ const json=(data,status=200)=>({ok:status>=200&&status<300,status,headers:{get:(
 function fakePlaces(){
  return Array.from({length:6},(_,i)=>({id:'nature-'+(i+1),name:'Nature '+(i+1),nameLocal:'Nature '+(i+1),province:'เชียงใหม่',category:'Nature',tags:['Nature'],rating:5-i*.1,coordinates:{lat:18.80+i*.002,lng:98.90+i*.002}}));
 }
-async function invoke(modelOutput){
+async function invoke(modelOutput,{free=false,quotes}={}){
  let handler;
  registerAiTripRoutes({post:(path,_limiter,h)=>{assert.equal(path,'/api/ai/trip-plan');handler=h;}},{
   listPlaces:async()=>({attractions:fakePlaces()}),
+  ...(quotes?{readAdmissionPrices:async()=>quotes}:{}),
   getSql:()=>async()=>[{model_id:'nvidia/nemotron-3.5-lightning:free',structured_output:false,updated_at:new Date()}],
  });
  const calls=[];
@@ -27,7 +28,7 @@ async function invoke(modelOutput){
   if(String(url).includes('geoapify.com/v1/routing'))return json({features:[{properties:{distance:1200,time:600}}]});
   return json({});
  };
- const req={body:{message:'เที่ยวเชียงใหม่ 3 วัน งบ 10000 ชอบธรรมชาติ ไม่อยากขับรถไกล',province:'เชียงใหม่',days:3,people:1,budget:10000,transport:'car'},ip:'127.0.0.1',headers:{}};
+ const req={body:{message:'เที่ยวเชียงใหม่ 3 วัน งบ 10000 ชอบธรรมชาติ ไม่อยากขับรถไกล',province:'เชียงใหม่',days:3,people:1,budget:free?300:10000,transport:'car',...(free?{budgetPreference:'free_admission'}:{})},ip:'127.0.0.1',headers:{}};
  const res={statusCode:200,status(n){this.statusCode=n;return this;},json(v){this.body=v;return this;}};
  await handler(req,res);
  return {res,calls};
@@ -43,7 +44,10 @@ test('full backend integration: selected free model -> JSON -> places -> road ->
   assert.equal(res.body.days.length,3);
   assert.ok(res.body.days.every(day=>day.stops.length===2));
   assert.ok(res.body.days.every(day=>day.legs.length===1&&day.legs[0].road.status==='verified_route'));
-  assert.equal(res.body.budget.estimatedTotal,10000);
+  assert.equal(res.body.budget.requested,10000);
+  assert.equal(res.body.budget.estimatedTotal,null);
+  assert.equal(res.body.budget.status,'incomplete');
+  assert.ok(res.body.budget.admissions.every(line=>line.amount===null));
   assert.equal(res.body.budget.verifiedPrices,false);
   assert.ok(calls.some(url=>url.includes('openrouter.ai')));
   assert.ok(calls.some(url=>url.includes('geoapify.com/v1/routing')));
@@ -58,5 +62,21 @@ test('full backend rejects hallucinated IDs and recovers with verified Smart Pla
   assert.equal(res.body.status,'complete');
   assert.equal(res.body.days.length,3);
   assert.ok(res.body.days.every(day=>day.stops.every(stop=>stop.id!=='invented-id')));
+ } finally {global.fetch=originalFetch;for(const [key,value] of Object.entries(originals))value===undefined?delete process.env[key]:process.env[key]=value;}
+});
+
+test('free replan does not choose a paid or unpriced place even if the model proposes it',async()=>{
+ process.env.OPENROUTER_API_KEY='stub-not-real';process.env.OPENROUTER_MODEL='nvidia/nemotron-3.5-lightning:free';process.env.AI_MAX_OUTPUT_TOKENS='2400';process.env.GEOAPIFY_API_KEY='stub-not-real';
+ try {
+  const source={sourceUrl:'https://park.example.test/fees',checkedAt:'2026-12-06'};
+  const quotes=new Map([['nature-1',{...source,unitAmount:200}],['nature-2',{...source,unitAmount:0}],['nature-3',{...source,unitAmount:0}]]);
+  const {res}=await invoke(JSON.stringify({days:[{day:1,placeIds:['nature-1','nature-4']}]}),{free:true,quotes});
+  assert.equal(res.statusCode,200,JSON.stringify(res.body));
+  assert.ok(res.body.budget.admissions.length>0);
+  assert.ok(res.body.budget.admissions.every(x=>x.amount===0));
+  assert.equal(res.body.budget.estimatedTotal,null);
+  const missing=await invoke('unused',{free:true,quotes:new Map()});
+  assert.equal(missing.res.statusCode,422);
+  assert.equal(missing.res.body.code,'NO_VERIFIED_FREE_ADMISSION');
  } finally {global.fetch=originalFetch;for(const [key,value] of Object.entries(originals))value===undefined?delete process.env[key]:process.env[key]=value;}
 });

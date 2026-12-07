@@ -22,7 +22,7 @@ const modeLabel: Record<Mode, Label> = {
 
 export default function TripTransportCosts({ th, destinationId, suggestedOrigin = '', selectedRouteId, onSelectRoute, onOriginChange }: {
   th: boolean; destinationId: string; suggestedOrigin?: string;
-  selectedRouteId?: string; onSelectRoute?: (choice: RouteChoice) => void; onOriginChange?: () => void;
+  selectedRouteId?: string; onSelectRoute?: (choice: RouteChoice, options: RouteChoice[]) => void; onOriginChange?: () => void;
 }) {
   const id = useId();
   const [mode, setMode] = useState<'transit' | 'self'>();
@@ -53,6 +53,18 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
   const l = (thai: string, en: string) => th ? thai : en;
   const locale = th ? 'th' : 'en';
   const now = Date.now();
+  const routeOptions = destination ? journeys.map(journey=>{
+            const routeTitle = journey.kind === 'coach-ticket' ? l(`รถทัวร์ตั๋วเดียวถึง${destination.name.th}`, `Through coach ticket to ${destination.name.en}`)
+              : journey.kind === 'flight' ? l('เครื่องบิน + รถต่อ', 'Flight + ground transfer')
+              : journey.legs.some(leg => leg.phase === 'trunk' && leg.mode === 'bus')
+                ? l('รถทัวร์ + รถต่อ', 'Coach + onward transport') : l('รถโดยสาร', 'Ground transport');
+    const prices=journey.legs.map(leg=>({amount:activeFare(leg,now),source:leg.source}));
+    const knownPerPerson=prices.reduce((sum,p)=>sum+(p.amount??0),0);
+    const sources=prices.flatMap(p=>p.amount!==null&&p.source?[p.source]:[]);
+    return {id:`${destinationId}:${originId}:${journey.kind}`,title:routeTitle,destinationId,
+     estimatePerPerson:journeyFare(journey,now),knownPerPerson,missingFareCount:prices.filter(p=>p.amount===null).length,
+     fareSources:Array.from(new Map(sources.map(src=>[src.url,src])).values())};
+  }):[];
   const pick = (next: 'car' | 'motorcycle') => {
     if (next === vehicle) return;
     setVehicle(next); setDistance('');
@@ -78,13 +90,11 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
       </label>
       {journeys.length > 0 ? <>
         <div className="grid min-w-0 items-start gap-3 md:grid-cols-2">
-          {journeys.map(journey => {
+          {journeys.map((journey,index) => {
+            const choice=routeOptions[index];
+            const routeTitle=choice.title;
             const fareTotal = journeyFare(journey, now);
             const hasFeeder = journey.kind === 'coach-ticket' && journey.legs.length > 1;
-            const routeTitle = journey.kind === 'coach-ticket' ? l(`รถทัวร์ตั๋วเดียวถึง${destination.name.th}`, `Through coach ticket to ${destination.name.en}`)
-              : journey.kind === 'flight' ? l('เครื่องบิน + รถต่อ', 'Flight + ground transfer')
-              : journey.legs.some(leg => leg.phase === 'trunk' && leg.mode === 'bus')
-                ? l('รถทัวร์ + รถต่อ', 'Coach + onward transport') : l('รถโดยสาร', 'Ground transport');
             const shortRoute = journey.kind === 'coach-ticket'
               ? l('เปลี่ยนรถที่สถานีเดิมในตั๋วเดียว', 'Change coaches at the same terminal on one ticket')
               : journey.kind === 'flight' ? l('ลงเครื่องแล้วต่อรถ', 'Continue by road after landing')
@@ -155,7 +165,7 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
               {onSelectRoute && <div className="pb-3">
                 <button type="button" aria-pressed={selectedRouteId === routeId}
                   className="min-h-11 w-full rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-800 aria-pressed:bg-teal-900"
-                  onClick={() => onSelectRoute({ id: routeId, title: routeTitle, destinationId, estimatePerPerson: fareTotal })}>
+                  onClick={() => onSelectRoute(choice,routeOptions)}>
                   {selectedRouteId === routeId ? l('เลือกเส้นทางนี้แล้ว', 'Route selected') : l('เลือกเส้นทางนี้', 'Choose this route')}
                 </button>
               </div>}
