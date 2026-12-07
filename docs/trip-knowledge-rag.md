@@ -1,0 +1,8 @@
+# Phase 2: published knowledge + retrieval-augmented planning
+
+- Railway retrieves bounded evidence from the existing PostgreSQL `places` public catalogue with a parameterized Thai/English lexical query, approved aliases and readable travel concepts. It does not query drafts or private notes, require vectors, schedule indexing, or change the schema.
+- Retrieved public candidates inform itinerary generation and receive priority where valid. Model proposals still pass the existing candidate, province, coordinate, duplicate and route checks. Only cited records included in the final plan appear under “อ้างอิงจากคลังไปไหนดี”.
+- The “ถามข้อมูลสถานที่” panel cites the site’s place page. Opening hours and fees require a matched place and recent dated publication evidence (up to 30 days) with an HTTPS source. Missing or expired facts stay unknown. It is not a live opening-status or pricing service.
+- Optional free-model reranking uses a strict JSON Schema to select retrieved IDs, not unrestricted factual text. If unavailable, deterministic evidence order still works. Budget, pricing, safety and booking behavior elsewhere are unchanged.
+- Vercel preview uses a rate-limited same-origin adapter when the Railway endpoint is absent or inaccessible from that origin. This reads only existing public catalogue endpoints, not railway credentials or the direct SQL retriever. The adapter can be narrower than server-side RAG. Full PostgreSQL ranking and itinerary citations require the Railway backend deployed from this PR. No live change is authorized by the preview.
+- CI includes mock provider tests, isolated PostgreSQL fixture retrieval, and mobile browser cases. No tests may edit Production.

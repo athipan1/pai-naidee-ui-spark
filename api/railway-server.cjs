@@ -12,6 +12,7 @@ const { registerPlaceDiscovery } = require('./place-discovery.cjs');
 const { registerGoogleDiscovery } = require('./google-place-discovery.cjs');
 const { registerGeoapifyDiscovery } = require('./geoapify-place-discovery.cjs');
 const { registerAiTripRoutes } = require('./ai-trip-plan.cjs');
+const { retrieveKnowledge, registerKnowledgeRoute } = require('./trip-knowledge.cjs');
 const { registerBasicTripRoadRoutes } = require('./basic-trip-road.cjs');
 const { registerAiHealthRoutes } = require('./ai-health-check.cjs');
 const { ensureAiSettings,registerAiSettingsRoutes } = require('./ai-model-settings.cjs');
@@ -79,9 +80,13 @@ registerProvinceReviewPipeline(app, { getSql, requireAdmin });
 registerPlaceDiscovery(app, { getSql, requireAdmin });
 registerGoogleDiscovery(app, { getSql, requireAdmin });
 registerGeoapifyDiscovery(app, { getSql, requireAdmin });
-registerAiTripRoutes(app, { listPlaces,getSql });
+registerAiTripRoutes(app, { listPlaces,getSql,
+  readKnowledge: (message, province) => retrieveKnowledge(getSql(),message,province),
+  hydrateKnowledge:listDiscoveryBatch,
+});
 registerBasicTripRoadRoutes(app, { listPlaces });
 registerAiHealthRoutes(app, { requireAdmin,getSql });
+registerKnowledgeRoute(app,{getSql,getPlaceById});
 registerAiSettingsRoutes(app, { requireAdmin,getSql });
 
 app.get('/api/places', async (req, res) => {
