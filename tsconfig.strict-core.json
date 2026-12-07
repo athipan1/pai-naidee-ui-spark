@@ -18,6 +18,19 @@
     "src/shared/utils/uniqueAttractions.ts",
     "src/shared/utils/placePublication.ts",
     "src/shared/auth/roles.ts",
-    "src/shared/i18n/initialLanguage.ts"
+    "src/shared/i18n/initialLanguage.ts",
+    "src/shared/utils/fuelReference.ts",
+    "src/shared/utils/nearbyPlaces.ts",
+    "src/shared/utils/placeDetail.ts",
+    "src/shared/utils/publishedPlaceImages.ts",
+    "src/shared/utils/reviewedGallery.ts",
+    "src/shared/utils/tripIntent.ts",
+    "src/shared/utils/tripPlanner.ts",
+    "src/shared/i18n/placeLocalization.ts",
+    "src/app/routes/Discover/discoveryPreferences.ts",
+    "src/shared/hooks/useAttractionQueries.ts",
+    "src/shared/hooks/use-media-query.tsx",
+    "src/shared/hooks/use-mobile.tsx",
+    "src/lib/logger.ts"
   ]
 }

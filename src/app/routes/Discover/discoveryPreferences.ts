@@ -5,13 +5,16 @@ type Scores = Record<string, number>;
 export interface Preferences { enabled: boolean; scores: Scores; updatedAt: number }
 const empty = (): Preferences => ({ enabled: false, scores: {}, updatedAt: 0 });
 const validKey = (key: string) => /^(category|province):.{1,100}$/u.test(key);
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 export function readPreferences(): Preferences {
   try {
-    const value = JSON.parse(localStorage.getItem(PREFERENCE_KEY) || "null");
-    if (value?.enabled !== true) return empty();
+    const value: unknown = JSON.parse(localStorage.getItem(PREFERENCE_KEY) || "null");
+    if (!isRecord(value) || value.enabled !== true) return empty();
     const scores: Scores = Object.create(null);
     const decay = Math.pow(0.5, Math.max(0, Date.now() - (Number(value.updatedAt) || 0)) / (30 * 86400000));
-    for (const [key, score] of Object.entries(value.scores || {}).slice(0, 100)) {
+    const rawScores = isRecord(value.scores) ? value.scores : {};
+    for (const [key, score] of Object.entries(rawScores).slice(0, 100)) {
       if (validKey(key) && typeof score === "number" && Number.isFinite(score) && score > 0)
         scores[key] = Math.min(100, score) * decay;
     }

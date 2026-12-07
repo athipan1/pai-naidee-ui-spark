@@ -32,17 +32,19 @@ export function nearbyMapPlaces(
       const coordinates = parsePlaceCoordinates(
         place.coordinates ?? place.location
       );
+      const distanceKm = place.distanceKm;
       if (
         !coordinates ||
         seen.has(place.id) ||
-        !Number.isFinite(place.distanceKm) ||
-        place.distanceKm! < 0 ||
-        place.distanceKm! > radius
+        typeof distanceKm !== "number" ||
+        !Number.isFinite(distanceKm) ||
+        distanceKm < 0 ||
+        distanceKm > radius
       )
         return [];
       seen.add(place.id);
-      return [{ ...place, coordinates }];
+      return [{ ...place, coordinates, distanceKm }];
     })
-    .sort((a, b) => a.distanceKm! - b.distanceKm! || a.id.localeCompare(b.id))
+    .sort((a, b) => a.distanceKm - b.distanceKm || a.id.localeCompare(b.id))
     .slice(0, 30);
 }

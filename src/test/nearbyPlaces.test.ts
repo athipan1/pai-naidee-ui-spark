@@ -23,6 +23,12 @@ describe("nearby public map results", () => {
       place("bad",0,{lat:0,lng:0}),place("far",6),place("nan",NaN),place("negative",-1)],"main",5);
     expect(results.map(p=>p.id)).toEqual(["b","a"]); // Equal names are separate entities.
   });
+  it("rejects missing, non-numeric and non-finite distances instead of asserting they exist", () => {
+    const invalid = [undefined, null, "1", Infinity, -Infinity].map((distanceKm, index) =>
+      ({ ...place(`invalid-${index}`), distanceKm }) as unknown as SearchResult);
+    const results = nearbyMapPlaces([...invalid, place("zero", 0), place("valid", 1)], "main", 5);
+    expect(results.map(p => [p.id, p.distanceKm])).toEqual([["zero", 0], ["valid", 1]]);
+  });
   it("limits hundreds of results to 30 and orders ties by ID", () => {
     const results = nearbyMapPlaces(Array.from({length:500},(_,i)=>place(`p${String(i).padStart(3,"0")}`,1)).reverse(),"main",5);
     expect(results).toHaveLength(30);

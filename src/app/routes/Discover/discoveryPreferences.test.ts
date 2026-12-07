@@ -17,6 +17,20 @@ describe("private discovery ranking",()=>{
     setPersonalization(false);
     expect(localStorage.getItem(PREFERENCE_KEY)).toBeNull();
   });
+  it("does not trust malformed persisted preferences or scores",()=>{
+    for (const invalid of ["null", "[]", "true", "not json", JSON.stringify({enabled: "true"})]) {
+      localStorage.setItem(PREFERENCE_KEY, invalid);
+      expect(readPreferences().enabled).toBe(false);
+    }
+    localStorage.setItem(PREFERENCE_KEY, JSON.stringify({enabled:true,updatedAt:Date.now(),scores:{
+      "category:Beach":5, "category:Food":"6", "province:Rayong":-1, "raw-query":10,
+    }}));
+    const scores = readPreferences().scores;
+    expect(Object.keys(scores)).toEqual(["category:Beach"]);
+    expect(scores["category:Beach"]).toBeGreaterThan(4.9);
+    localStorage.setItem(PREFERENCE_KEY, JSON.stringify({enabled:true,updatedAt:Date.now(),scores:"invalid"}));
+    expect(Object.keys(readPreferences().scores)).toEqual([]);
+  });
   it("includes latest and interest results and traverses the entire catalogue without duplicates",()=>{
     const ranked=rankDiscovery([...data,data[0]],{enabled:true,scores:{"category:Beach":5},updatedAt:now},new Set(),now,()=>0.5);
     expect(ranked).toHaveLength(60);
