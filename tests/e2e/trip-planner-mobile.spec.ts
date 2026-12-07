@@ -242,3 +242,40 @@ test('the trip planner uses the attraction province rather than the stated origi
   await expect(page.getByText(/สุราษฎร์ธานี · 3 วัน/)).toBeVisible();
   expect(requestedProvince).toBe('สุราษฎร์ธานี');
 });
+
+test('choosing a route records the fare, subtracts once and uses the balance for the next itinerary', async ({ page }) => {
+  const calls: Array<{ budget:number; people:number; province:string; transport:string; days:number }> = [];
+  await page.route('**/api/ai/trip-plan', route => {
+    calls.push(route.request().postDataJSON());
+    return route.fulfill({json: {...chiangMaiPlan, province:'สุราษฎร์ธานี'}});
+  });
+  await page.goto('/trip-planner');
+  const chat=page.getByRole('textbox',{name:'ข้อความถึง PaiNaiDee AI'});
+  const send=page.getByRole('button',{name:'ส่งข้อความ'});
+  await chat.fill('อยู่ระยอง อยากไปเที่ยวเขาสก งบ 5,000 บาท ไป 2 คน');
+  await send.click();
+  await page.getByRole('button',{name:'รถสาธารณะ',exact:true}).click();
+  const ticket=page.getByRole('article',{name:'รถทัวร์ตั๋วเดียวถึงเขาสก'});
+  await expect(ticket.getByRole('link',{name:/BusX/})).toHaveCount(0);
+  await ticket.getByRole('button',{name:'เลือกเส้นทางนี้',exact:true}).click();
+  await expect(page).toHaveURL(/\/trip-planner$/);
+  const budget=page.getByRole('region',{name:'งบหลังเลือกเส้นทาง'});
+  await expect(budget.getByLabel('งบรวมของทริป (บาท)')).toHaveValue('5000');
+  await expect(budget.getByText(/งบคงเหลือ:/)).toHaveCount(0);
+  expect(calls).toHaveLength(0);
+  await budget.getByLabel('ค่าเดินทางขาไปรวมทุกคน (บาท)').fill('1,250');
+  await budget.getByRole('button',{name:'บันทึกแล้วคำนวณงบ'}).click();
+  await expect(budget.getByText('หักค่าเดินทางขาไป: 1,250 บาท')).toBeVisible();
+  await expect(budget.getByText('งบคงเหลือ: 3,750 บาท')).toBeVisible();
+  await expect(budget.getByText('พอถึงสุราษฎร์ฯแล้วจะเที่ยวต่อยังไง?')).toBeVisible();
+  await budget.getByRole('button',{name:'จัดแผนต่อด้วยงบที่เหลือ'}).click();
+  await expect(page.getByText('อยากเที่ยวกี่วันครับ? (1–5 วัน)').last()).toBeVisible();
+  expect(calls).toHaveLength(0);
+  await chat.fill('อยากเที่ยวธรรมชาติ 2 วัน');
+  await send.click();
+  await expect(page.getByText(/งบหลังหักค่าเดินทางขาไป/)).toBeVisible();
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toMatchObject({budget:3750,people:2,province:'สุราษฎร์ธานี',transport:'public',days:2});
+  await page.getByRole('button',{name:'เริ่มแชตใหม่'}).click();
+  await expect(budget).toHaveCount(0);
+});

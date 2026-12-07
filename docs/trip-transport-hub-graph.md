@@ -52,3 +52,12 @@ for this ticket. The operator's connection protection is subject to the seller's
 terms and does not apply to the independently booked Rayong feeder. The preview
 does not hardcode a fare for this ticket; its link is for checking the selected
 date. No affiliate enrollment or tracked link.
+
+### Using a route in the planner
+The primary action selects a route in this chat; it does not reserve tickets.
+Seller links stay inside the expanded details. If all fares are available the
+planner can deduct a one-way per-person estimate multiplied by the party size;
+otherwise it asks for the checked outbound total for the whole party and every
+leg. The remainder (not the original budget) is passed to the itinerary API.
+No allowance for the return leg is deducted. The selection is cleared if the
+user changes to a different trip or starts a new chat.

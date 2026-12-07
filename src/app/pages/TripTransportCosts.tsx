@@ -1,3 +1,5 @@
+import { ExternalLink } from 'lucide-react';
+import type { RouteChoice } from '@/shared/transport/routeBudget';
 import { useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { estimateFuelCost, fetchFuelReference } from '@/shared/utils/fuelReference';
@@ -18,8 +20,9 @@ const modeLabel: Record<Mode, Label> = {
   ferry: { th: 'เรือ', en: 'Ferry' },
 };
 
-export default function TripTransportCosts({ th, destinationId, suggestedOrigin = '' }: {
+export default function TripTransportCosts({ th, destinationId, suggestedOrigin = '', selectedRouteId, onSelectRoute, onOriginChange }: {
   th: boolean; destinationId: string; suggestedOrigin?: string;
+  selectedRouteId?: string; onSelectRoute?: (choice: RouteChoice) => void; onOriginChange?: () => void;
 }) {
   const id = useId();
   const [mode, setMode] = useState<'transit' | 'self'>();
@@ -71,7 +74,7 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
     </div>
     {mode === 'transit' && <div className="space-y-3">
       <label className="block">{l('จังหวัดต้นทาง', 'Origin')}
-        <input className={input} value={origin} maxLength={80} placeholder={l('เช่น ระยอง', 'e.g. Rayong')} onChange={e => setOrigin(e.target.value)} />
+        <input className={input} value={origin} maxLength={80} placeholder={l('เช่น ระยอง', 'e.g. Rayong')} onChange={e => { setOrigin(e.target.value); onOriginChange?.(); }} />
       </label>
       {journeys.length > 0 ? <>
         <div className="grid min-w-0 items-start gap-3 md:grid-cols-2">
@@ -88,7 +91,8 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
               : journey.legs.some(leg => leg.mode === 'transfer')
                 ? l('ต้องเปลี่ยนจุดขึ้นรถ', 'Change boarding points')
                 : journey.legs.length === 1 ? l('ไม่ต้องต่อรถ', 'No transfers') : l('ต่อรถตามเส้นทาง', 'Continue by connecting transport');
-            return <article key={`${originId}:${journey.kind}`} aria-label={routeTitle} className="min-w-0 space-y-1 rounded-xl border px-3 pt-3">
+            const routeId = `${destinationId}:${originId}:${journey.kind}`;
+            return <article key={routeId} aria-label={routeTitle} className="min-w-0 space-y-1 rounded-xl border px-3 pt-3">
               <h3 className="text-base font-semibold">{routeTitle}</h3>
               <p className="text-sm text-muted-foreground">{shortRoute}</p>
               {hasFeeder && <p className="text-xs text-muted-foreground">{l(
@@ -124,9 +128,9 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
                           `Change coaches at ${transportGraph.hubs[leg.through.via].name.en} without changing terminals`,
                         )}</p>}
                         {fare !== null && <p>{l(`ราว ${n(fare)} บาท/คน`, `About ${n(fare)} THB per person`)}</p>}
-                        {leg.source && <a className="inline-flex min-h-11 items-center underline" href={leg.source.url} target="_blank" rel="noopener noreferrer"
+                        {leg.source && <a className="inline-flex min-h-11 items-center gap-1 text-xs text-muted-foreground underline hover:text-foreground" href={leg.source.url} target="_blank" rel="noopener noreferrer"
                           aria-label={`${l('เช็กรอบและราคา', 'Check times and fares')} ${leg.source.name}: ${route}`}>
-                          {l('เช็กรอบและราคา', 'Check times and fares')} · {leg.source.name}
+                          {l('เช็กรอบและราคา', 'Check times and fares')} · {leg.source.name}<ExternalLink className="size-3 shrink-0" aria-hidden="true" />
                         </a>}
                         {leg.mode === 'transfer' && <p className="text-xs text-muted-foreground">{l(
                           'ต้องเปลี่ยนจุดขึ้นรถและจัดรถต่อเอง ยังไม่รวมค่าเดินทางช่วงนี้',
@@ -141,6 +145,13 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
                   )}</p>}
                 </div>
               </details>
+              {onSelectRoute && <div className="pb-3">
+                <button type="button" aria-pressed={selectedRouteId === routeId}
+                  className="min-h-11 w-full rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-800 aria-pressed:bg-teal-900"
+                  onClick={() => onSelectRoute({ id: routeId, title: routeTitle, destinationId, estimatePerPerson: fareTotal })}>
+                  {selectedRouteId === routeId ? l('เลือกเส้นทางนี้แล้ว', 'Route selected') : l('เลือกเส้นทางนี้', 'Choose this route')}
+                </button>
+              </div>}
             </article>;
           })}
         </div>
