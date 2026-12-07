@@ -191,6 +191,12 @@ test('hub graph compares coach and flight from the trip chat without skipping te
   await send.click();
   const inbound = page.getByRole('region', { name: 'เดินทางไปเขาสกยังไง?' });
   await inbound.getByRole('button', { name: 'รถสาธารณะ' }).click();
+  const ticket = inbound.getByRole('article', { name: 'รถทัวร์ตั๋วเดียวถึงเขาสก' });
+  await expect(ticket.getByText(/เปลี่ยนรถที่ สถานีขนส่งสุราษฎร์ธานี โดยไม่ต้องย้ายสถานี/)).toBeVisible();
+  await expect(ticket.getByText(/รถช่วงแรกไปจุดขึ้นรถทัวร์ต้องจองแยก/)).toBeVisible();
+  await expect(ticket.getByText(/สายใต้ใหม่ → ศาลาปากทางเข้าเขาสก/)).toBeVisible();
+  await expect(inbound.getByRole('link', { name: /BusX/ })).toHaveCount(1);
+  await expect(ticket.getByRole('link', { name: /BusX/ })).toHaveAttribute('href', /\/718429$/);
   const ground = inbound.getByRole('article', { name: 'รถทัวร์ + รถต่อ' });
   const flight = inbound.getByRole('article', { name: 'เครื่องบิน + รถต่อ' });
   await expect(ground.getByText(/สถานีขนส่งสุราษฎร์ธานี → สำนักงานพันทิพย์/)).toBeVisible();

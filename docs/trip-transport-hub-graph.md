@@ -18,7 +18,7 @@ request geolocation or call third-party fare/search APIs.
   airports, not guessed based on distance alone. The first seeded air corridor
   serves the long Rayong/Bangkok-to-Surat Thani trip.
 - Seed coverage: origins Rayong, Bangkok, Surat Thani town; arrival stops Khao
-  Sok (Phanom minivan office, not a hotel pickup or dam pier) and Seatran Donsak.
+  Sok (Phanom minivan office or entrance pavilion, not a hotel pickup or dam pier) and Seatran Donsak.
   Bangkok users start at the terminal or airport named on each card.
 - Do not add a fare unless a seller verifies the same direction, boarding
   point, and arrival point. A dated estimate is one-way per person and expires
@@ -42,3 +42,13 @@ request geolocation or call third-party fare/search APIs.
   and its [airport listing](https://12go.asia/en/travel/surat-thani-airport/khao-sok-national-park)
   for Khao Sok access; [12Go's downtown departure](https://12go.asia/en/bus/phantip-travel-surat-thani/seatran-donsak-pier)
   and [airport van listings](https://12go.asia/en/van/surat-thani-airport/donsak) for Seatran Donsak.
+
+### Optional through-coach ticket
+[BusX / Krung Siam Tour](https://booking.busx.com/bus/bangkok-bus-terminal-southern-sai-tai-mai/khao-sok-national-park-bus-stop-pavilion-at-the-entrance/718429)
+lists one ticket from Sai Tai Mai via Surat Thani Bus Terminal to the entrance
+pavilion. The graph keeps the pavilion distinct from the Phanom minivan office.
+The intermediate terminal is displayed but is not a bookable edge or join point
+for this ticket. The operator's connection protection is subject to the seller's
+terms and does not apply to the independently booked Rayong feeder. The preview
+does not hardcode a fare for this ticket; its link is for checking the selected
+date. No affiliate enrollment or tracked link.

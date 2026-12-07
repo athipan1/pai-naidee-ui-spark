@@ -8,17 +8,19 @@ export type Leg = {
   mode: Mode;
   phase: Phase;
   source?: { name: string; url: string };
+  // A single seller ticket for both coach segments; 'via' isn't an independent bookable leg.
+  through?: { via: string; operator: string };
   fare?: { thb: number; reviewAt: string };
 };
 export type Origin = { name: Label; aliases?: readonly string[]; hubs: readonly string[] };
-export type Destination = { name: Label; aliases?: readonly string[]; hub: string; province: string };
+export type Destination = { name: Label; aliases?: readonly string[]; hub: string; alternativeHubs?: readonly string[]; province: string };
 export type HubGraph = {
   hubs: Readonly<Record<string, Hub>>;
   origins: Readonly<Record<string, Origin>>;
   destinations: Readonly<Record<string, Destination>>;
   legs: readonly Leg[];
 };
-export type Journey = { kind: 'ground' | 'flight'; legs: readonly Leg[] };
+export type Journey = { kind: 'ground' | 'flight' | 'coach-ticket'; legs: readonly Leg[] };
 
 export const normalizePlace = (value: string) =>
   value.normalize('NFKC').toLowerCase().trim().replace(/^จังหวัด\s*/, '').replace(/[\s.\-ฯ]+/g, '');
@@ -45,15 +47,20 @@ export function journeyFare(journey: Journey, now: number): number | null {
 
 type State = Journey & { hub: string; stage: 0 | 1 | 2; score: number };
 
-// Bounded search over (hub, stage, flight use, hops). Never bridge hubs implicitly.
+// Bounded search over (hub, stage, journey type, hops). Never bridge hubs implicitly.
 // stages: access/transfer → one long-haul segment → last-mile; local routes may skip long-haul.
 export function planJourneys(graph: HubGraph, originId: string, destinationId: string): Journey[] {
   const origin = Object.hasOwn(graph.origins, originId) ? graph.origins[originId] : undefined;
   const destination = Object.hasOwn(graph.destinations, destinationId) ? graph.destinations[destinationId] : undefined;
   if (!origin || !destination) return [];
+  const arrivalHubs = new Set([destination.hub, ...(destination.alternativeHubs ?? [])]);
   const byHub = new Map<string, Leg[]>();
   for (const leg of graph.legs) {
     if (!Object.hasOwn(graph.hubs, leg.from) || !Object.hasOwn(graph.hubs, leg.to) || leg.from === leg.to) continue;
+    if (leg.through && (
+      leg.mode !== 'bus' || leg.phase !== 'trunk' || !leg.source ||
+      !Object.hasOwn(graph.hubs, leg.through.via) || leg.through.via === leg.from || leg.through.via === leg.to
+    )) continue;
     const outgoing = byHub.get(leg.from) ?? [];
     outgoing.push(leg);
     byHub.set(leg.from, outgoing);
@@ -63,7 +70,7 @@ export function planJourneys(graph: HubGraph, originId: string, destinationId: s
   for (let hops = 0; hops <= 6 && frontier.length; hops += 1) {
     const next = new Map<string, State>();
     for (const state of frontier) {
-      if (state.hub === destination.hub && state.legs.length) {
+      if (arrivalHubs.has(state.hub) && state.legs.length) {
         if ((answers.get(state.kind)?.score ?? Infinity) > state.score) answers.set(state.kind, state);
         continue;
       }
@@ -72,8 +79,10 @@ export function planJourneys(graph: HubGraph, originId: string, destinationId: s
         if (leg.mode === 'flight' && leg.phase !== 'trunk') continue;
         if (leg.phase === 'access' && state.stage !== 0) continue;
         if (leg.phase === 'trunk' && state.stage !== 0) continue;
-        if (leg.phase === 'last-mile' && leg.to !== destination.hub) continue;
-        const kind = leg.mode === 'flight' ? 'flight' : state.kind;
+        if (leg.phase === 'last-mile' && !arrivalHubs.has(leg.to)) continue;
+        // A destination-specific through ticket must not act as a transfer hub for another trip.
+        if (leg.through && !arrivalHubs.has(leg.to)) continue;
+        const kind = leg.through ? 'coach-ticket' : leg.mode === 'flight' ? 'flight' : state.kind;
         const stage = leg.phase === 'last-mile' ? 2 : leg.phase === 'trunk' ? 1 : state.stage;
         if (state.stage === 2) continue;
         // Prefer fewer changes, and a direct scheduled connection over a separately arranged transfer.
@@ -86,7 +95,7 @@ export function planJourneys(graph: HubGraph, originId: string, destinationId: s
     }
     frontier = [...next.values()];
   }
-  return (['ground', 'flight'] as const).flatMap(kind => {
+  return (['coach-ticket', 'ground', 'flight'] as const).flatMap(kind => {
     const answer = answers.get(kind);
     return answer ? [{ kind, legs: answer.legs }] : [];
   });

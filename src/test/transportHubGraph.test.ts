@@ -25,7 +25,7 @@ describe('transport hub graph', () => {
   });
 
   it('builds separate coach and air routes, preferring the direct feeder to Sai Tai and showing the transfer in Surat', () => {
-    const [ground, air] = planJourneys(graph, 'rayong', 'khao-sok');
+    const [, ground, air] = planJourneys(graph, 'rayong', 'khao-sok');
     expect([ground.kind, air.kind]).toEqual(['ground', 'flight']);
     expect(hubs(ground)).toEqual(['rayong2', 'saiTai', 'suratTerminal', 'suratTown', 'khaoSokStop']);
     expect(ground.legs[2].mode).toBe('transfer');
@@ -46,16 +46,34 @@ describe('transport hub graph', () => {
 
   it('never joins different terminals without a real edge and does not turn a feeder into a reversed leg', () => {
     const disconnected: HubGraph = { ...graph, legs: graph.legs.filter(leg => leg.mode !== 'transfer') };
-    expect(planJourneys(disconnected, 'rayong', 'khao-sok').map(path => path.kind)).toEqual(['flight']);
+    expect(planJourneys(disconnected, 'rayong', 'khao-sok').map(path => path.kind)).toEqual(['coach-ticket', 'flight']);
     expect(planJourneys(graph, 'nonexistent', 'khao-sok')).toEqual([]);
     expect(planJourneys(graph, 'rayong', 'unknown')).toEqual([]);
     expect(findOrigin(graph, 'จังหวัด  ระยอง')).toBe('rayong');
     expect(findOrigin(graph, 'กรุงเทพมหานคร')).toBe('bangkok');
   });
 
+  it('keeps the pavilion and van office distinct and preserves the original coach and flight paths', () => {
+    const [ticket, ground, air] = planJourneys(graph, 'rayong', 'khao-sok');
+    expect([ticket.kind, ground.kind, air.kind]).toEqual(['coach-ticket', 'ground', 'flight']);
+    expect(hubs(ticket)).toEqual(['rayong2', 'saiTai', 'khaoSokPavilion']);
+    expect(ticket.legs[1].through?.via).toBe('suratTerminal');
+    expect(ticket.legs.filter(leg => leg.source?.name === 'BusX')).toHaveLength(1);
+    expect(hubs(air).at(-1)).toBe('khaoSokStop');
+    expect(hubs(planJourneys(graph, 'bangkok', 'khao-sok')[0])).toEqual(['saiTai', 'khaoSokPavilion']);
+    expect(planJourneys(graph, 'rayong', 'donsak-seatran').map(path => path.kind)).toEqual(['ground', 'flight']);
+  });
+
+  it('ignores a through ticket when its intermediate terminal is not known', () => {
+    const bad: HubGraph = { ...graph, legs: graph.legs.map(leg => leg.through
+      ? { ...leg, through: { ...leg.through, via: 'unverified' } }
+      : leg) };
+    expect(planJourneys(bad, 'rayong', 'khao-sok').map(path => path.kind)).toEqual(['ground', 'flight']);
+  });
+
   it('does not total missing fares, and rejects totals containing expired prices', () => {
     const cutoff = Date.parse('2027-01-06T00:00:00+07:00');
-    const path = planJourneys(graph, 'rayong', 'khao-sok')[0];
+    const path = planJourneys(graph, 'rayong', 'khao-sok').find(journey => journey.kind === 'ground')!;
     expect(journeyFare(path, cutoff - 1)).toBeNull();
     const priced = { ...path, legs: path.legs.filter(leg => leg.fare) };
     expect(journeyFare(priced, cutoff - 1)).toBe(621);

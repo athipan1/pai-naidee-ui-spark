@@ -77,11 +77,17 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
         <div className="grid min-w-0 gap-3 md:grid-cols-2">
           {journeys.map(journey => {
             const fareTotal = journeyFare(journey, now);
-            const routeTitle = journey.kind === 'flight' ? l('เครื่องบิน + รถต่อ', 'Flight + ground transfer')
+            const hasFeeder = journey.kind === 'coach-ticket' && journey.legs.length > 1;
+            const routeTitle = journey.kind === 'coach-ticket' ? l(`รถทัวร์ตั๋วเดียวถึง${destination.name.th}`, `Through coach ticket to ${destination.name.en}`)
+              : journey.kind === 'flight' ? l('เครื่องบิน + รถต่อ', 'Flight + ground transfer')
               : journey.legs.some(leg => leg.phase === 'trunk' && leg.mode === 'bus')
                 ? l('รถทัวร์ + รถต่อ', 'Coach + onward transport') : l('รถโดยสาร', 'Ground transport');
             return <article key={journey.kind} aria-label={routeTitle} className="min-w-0 space-y-2 rounded-xl border p-3">
               <h3 className="text-base font-semibold">{routeTitle}</h3>
+              {hasFeeder && <p className="text-xs text-muted-foreground">{l(
+                'รถช่วงแรกไปจุดขึ้นรถทัวร์ต้องจองแยกและเผื่อเวลาต่อรถเอง',
+                'Book the feeder to the coach terminal separately and allow time to connect.',
+              )}</p>}
               <p className="text-xs text-muted-foreground">{fareTotal !== null
                 ? l(`ค่าโดยสารขาไปรวมราว ${n(fareTotal)} บาท/คน`, `Estimated outbound total: ${n(fareTotal)} THB per person`)
                 : l('ยังรวมค่าเดินทางไม่ได้ ต้องเช็กราคาบางช่วง', 'Total unavailable. Check fares for the missing legs.')}</p>
@@ -90,8 +96,12 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
                   const route = `${transportGraph.hubs[leg.from].name[locale]} → ${transportGraph.hubs[leg.to].name[locale]}`;
                   const fare = activeFare(leg, now);
                   return <li key={`${leg.from}:${leg.to}:${leg.mode}`} className="space-y-1 py-2">
-                    <span className="block text-xs text-muted-foreground">{modeLabel[leg.mode][locale]}</span>
+                    <span className="block text-xs text-muted-foreground">{leg.through ? l(`รถทัวร์ 2 ช่วงในตั๋วเดียว · ${leg.through.operator}`, `Two coach legs on one ticket · ${leg.through.operator}`) : modeLabel[leg.mode][locale]}</span>
                     <p className="break-words font-medium">{route}</p>
+                    {leg.through && <p className="text-xs text-muted-foreground">{l(
+                      `เปลี่ยนรถที่ ${transportGraph.hubs[leg.through.via].name.th} โดยไม่ต้องย้ายสถานี`,
+                      `Change coaches at ${transportGraph.hubs[leg.through.via].name.en} without changing terminals`,
+                    )}</p>}
                     {fare !== null && <p>{l(`ราว ${n(fare)} บาท/คน`, `About ${n(fare)} THB per person`)}</p>}
                     {leg.source && <a className="inline-flex min-h-11 items-center underline" href={leg.source.url} target="_blank" rel="noopener noreferrer"
                       aria-label={`${l('เช็กรอบและราคา', 'Check times and fares')} ${leg.source.name}: ${route}`}>

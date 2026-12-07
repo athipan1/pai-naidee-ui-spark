@@ -22,9 +22,28 @@ it('compares verified coach and flight journeys without fetching fare data', () 
   expect(screen.getByText('About 400 THB per person')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /Vietjet: Suvarnabhumi/ })).toHaveAttribute('href', expect.stringContaining('vietjetair.com'));
   expect(screen.getByText(/Change terminals and arrange local transport/)).toBeInTheDocument();
-  expect(screen.getAllByText(/Total unavailable/)).toHaveLength(2);
+  expect(screen.getAllByText(/Total unavailable/)).toHaveLength(3);
   expect(screen.queryByText(/Estimated outbound total/)).not.toBeInTheDocument();
   expect(fetchSpy).not.toHaveBeenCalled();
+});
+
+it('links the combined BusX ticket once, with the Rayong feeder clearly separate', () => {
+  show('Rayong');
+  fireEvent.click(screen.getByRole('button', { name: 'Public transport' }));
+  const ticket = screen.getByRole('article', { name: 'Through coach ticket to Khao Sok' });
+  expect(ticket).toHaveTextContent('Two coach legs on one ticket · Krung Siam Tour');
+  expect(ticket).toHaveTextContent('Change coaches at Surat Thani Bus Terminal without changing terminals');
+  expect(ticket).toHaveTextContent('Book the feeder to the coach terminal separately');
+  expect(ticket).toHaveTextContent('Entrance Pavilion');
+  expect(screen.getByRole('link', { name: /BusX:/ })).toHaveAttribute('href', expect.stringMatching(/\/718429$/));
+  expect(screen.getAllByRole('link', { name: /BusX:/ })).toHaveLength(1);
+});
+
+it('does not require a separately booked feeder when starting in Bangkok', () => {
+  show('Bangkok');
+  fireEvent.click(screen.getByRole('button', { name: 'Public transport' }));
+  expect(screen.getByRole('article', { name: 'Through coach ticket to Khao Sok' })).not.toHaveTextContent('Book the feeder');
+  expect(screen.getAllByRole('link', { name: /BusX:/ })).toHaveLength(1);
 });
 
 it('keeps the links without displaying expired estimates', () => {
@@ -32,7 +51,7 @@ it('keeps the links without displaying expired estimates', () => {
   show('Rayong');
   fireEvent.click(screen.getByRole('button', { name: 'Public transport' }));
   expect(screen.queryByText(/About \d+ THB/)).not.toBeInTheDocument();
-  expect(screen.getAllByRole('link')).toHaveLength(6);
+  expect(screen.getAllByRole('link')).toHaveLength(8);
 });
 
 it('reuses the same public transport hubs for Donsak, and does not invent options for an unknown origin', () => {
