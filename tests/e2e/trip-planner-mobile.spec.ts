@@ -245,7 +245,7 @@ test('hub graph compares coach and flight from the trip chat without skipping te
   await expect(flight.getByText(/ยังรวมค่าเดินทางไม่ได้/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 
-  await inbound.getByRole('textbox', { name: 'จังหวัดต้นทาง' }).fill('บึงกาฬ');
+  await inbound.getByLabel('จังหวัดต้นทาง', { exact: true }).fill('บึงกาฬ');
   await expect(inbound.getByRole('status')).toContainText('ยังไม่มีข้อมูลจุดต่อรถครบ');
   await expect(inbound.getByRole('article')).toHaveCount(0);
   await chat.fill('เปลี่ยนไปท่าเรือดอนสัก');
