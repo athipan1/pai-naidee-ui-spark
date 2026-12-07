@@ -85,10 +85,12 @@ it('reuses the same public transport hubs for Donsak, and does not invent option
   show('Bangkok', 'donsak-seatran');
   fireEvent.click(screen.getByRole('button', { name: 'Public transport' }));
   openAllDetails();
-  expect(screen.getAllByText(/ → Seatran Donsak Pier/)).toHaveLength(2);
-  fireEvent.change(screen.getByLabelText('Origin'), { target: { value: 'Chiang Mai' } });
+  expect(screen.getAllByText(/ → Seatran Donsak Pier/)).toHaveLength(3);
+  expect(screen.getByRole('article',{name:'Rail + onward transport'})).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Origin'), { target: { value: 'Bueng Kan' } });
   expect(screen.getByRole('status')).toHaveTextContent('No complete route');
-  expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  expect(screen.queryByRole('article')).not.toBeInTheDocument();
+  expect(screen.getByRole('link',{name:'Search BKS coaches'})).toHaveAttribute('href','https://tstweb.transport.co.th/Home');
 });
 
 it('does not apply the Khao Sok road distance to another destination', () => {
