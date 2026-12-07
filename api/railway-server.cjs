@@ -80,6 +80,7 @@ registerPlaceDiscovery(app, { getSql, requireAdmin });
 registerGoogleDiscovery(app, { getSql, requireAdmin });
 registerGeoapifyDiscovery(app, { getSql, requireAdmin });
 registerAiTripRoutes(app, { listPlaces,getSql });
+require('./trip-intent.cjs').registerTripIntentRoute(app);
 registerBasicTripRoadRoutes(app, { listPlaces });
 registerAiHealthRoutes(app, { requireAdmin,getSql });
 registerAiSettingsRoutes(app, { requireAdmin,getSql });

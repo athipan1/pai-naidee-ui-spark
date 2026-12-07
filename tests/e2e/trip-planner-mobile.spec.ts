@@ -31,6 +31,7 @@ test.beforeEach(async ({ page }) => {
     provinces: ['เชียงใหม่', 'สุราษฎร์ธานี', 'กรุงเทพมหานคร', 'ระยอง'], categories: ['Nature', 'Culture'],
   } }));
   await page.route('**/api/ai/trip-plan', route => route.fulfill({ json: chiangMaiPlan }));
+  await page.route('**/api/ai/trip-intent', route => route.fulfill({json:{patch:{},source:'fallback'}}));
 });
 
 test('legal pages are public and reachable from trip planner on mobile', async ({ page }) => {
@@ -282,4 +283,58 @@ test('choosing a route records the fare, subtracts once and uses the balance for
   expect(calls[0]).toMatchObject({budget:3750,people:2,province:'สุราษฎร์ธานี',transport:'public',days:2});
   await page.getByRole('button',{name:'เริ่มแชตใหม่'}).click();
   await expect(budget).toHaveCount(0);
+});
+
+test('Thai follow-ups edit one field and saved trips reopen with an editable itinerary',async({page})=>{
+ const planCalls:Array<{days:number;people:number;budget:number;province:string;message:string}>=[];
+ const intentCalls:Array<{message:string;context:Record<string,unknown>}>=[];
+ await page.route('**/api/ai/trip-intent',route=>{
+  const body=route.request().postDataJSON();
+  intentCalls.push(body);
+  return route.fulfill({json:{patch:body.message==='เติมอีกหน่อย' ? {budget:8000} : {},source:'llm'}});
+ });
+ await page.route('**/api/ai/trip-plan',route=>{
+  planCalls.push(route.request().postDataJSON());
+  return route.fulfill({json:chiangMaiPlan});
+ });
+ await page.goto('/trip-planner');
+ const chat=page.getByRole('textbox',{name:'ข้อความถึง PaiNaiDee AI'});
+ const send=page.getByRole('button',{name:'ส่งข้อความ'});
+ const ask=async(message:string)=>{await chat.fill(message);await send.click();};
+ await ask('จากระยองไปเที่ยวเชียงใหม่ สองคน สามวัน งบห้าพัน');
+ await expect(page.getByText(/เชียงใหม่ · 3 วัน · ฿5,000/)).toBeVisible();
+ await ask('ขอเปลี่ยนงบเป็นเจ็ดพัน');
+ await expect(page.getByText(/เชียงใหม่ · 3 วัน · ฿7,000/)).toBeVisible();
+ expect(planCalls[1]).toMatchObject({days:3,people:2,budget:7000,province:'เชียงใหม่'});
+ expect(intentCalls[1]).toMatchObject({message:'ขอเปลี่ยนงบเป็นเจ็ดพัน',context:{origin:'ระยอง',people:2,days:3,budget:5000}});
+ expect(planCalls[1].message).not.toMatch(/ห้าพัน|เจ็ดพัน/);
+ await page.getByRole('button',{name:'บันทึกทริป',exact:true}).click();
+ await expect(page.getByText('บันทึกบนเบราว์เซอร์นี้แล้ว')).toBeVisible();
+ await page.reload();
+ await page.getByRole('button',{name:'แผนที่บันทึก',exact:true}).click();
+ await page.getByRole('button',{name:'เชียงใหม่',exact:true}).click();
+ await expect(page.getByText('แผนเที่ยวรายวัน')).toBeVisible();
+ await expect(page.getByRole('region',{name:'เงื่อนไขทริป'})).toContainText('3 วัน · 2 คน · ฿7,000');
+ await ask('เติมอีกหน่อย');
+ await expect(page.getByText(/เชียงใหม่ · 3 วัน · ฿8,000/)).toBeVisible();
+ expect(planCalls[2]).toMatchObject({days:3,people:2,budget:8000,province:'เชียงใหม่'});
+});
+
+test('multi-province planning uses ordered day and budget allocations without claiming verified transfers',async({page})=>{
+ await page.route('**/api/places/facets',route=>route.fulfill({json:{provinces:['เชียงใหม่','เชียงราย'],categories:[]}}));
+ const calls:Array<{province:string;days:number;budget:number}>=[];
+ await page.route('**/api/ai/trip-plan',route=>{
+  const body=route.request().postDataJSON();
+  calls.push(body);
+  return route.fulfill({json:{...chiangMaiPlan,province:body.province,days:chiangMaiPlan.days.slice(0,body.days)}});
+ });
+ await page.goto('/trip-planner');
+ await page.getByRole('textbox',{name:'ข้อความถึง PaiNaiDee AI'}).fill('เชียงใหม่ แล้วไปเชียงราย สามวัน งบหกพัน');
+ await page.getByRole('button',{name:'ส่งข้อความ'}).click();
+ await expect(page.getByText(/ยังไม่ยืนยันเวลาและค่าเดินทางระหว่างจังหวัด/)).toBeVisible();
+ await expect(page.getByRole('tab',{name:'วันที่ 3'})).toBeVisible();
+ expect(calls).toEqual(expect.arrayContaining([
+  expect.objectContaining({province:'เชียงใหม่',days:2,budget:4000}),
+  expect.objectContaining({province:'เชียงราย',days:1,budget:2000}),
+ ]));
 });

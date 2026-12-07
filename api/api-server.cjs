@@ -27,6 +27,7 @@ app.use(cors(buildCorsOptions()));
 app.use(express.json({ limit: '256kb' }));
 app.use('/api', createRateLimiter({ windowMs: 60_000, max: 120 }));
 app.get('/api/travel/fuel-reference', createFuelReferenceHandler());
+require('./trip-intent.cjs').registerTripIntentRoute(app);
 
 // --- Supabase Client Setup ---
 // Prefer the new server-only secret key. Legacy service_role remains a temporary fallback.

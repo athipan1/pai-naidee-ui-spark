@@ -4,10 +4,13 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useAttractionDetail } from '@/shared/hooks/useAttractionQueries';
 import { ArrowLeft, Send, Sparkles, LoaderCircle, Plus, Bot, UserRound } from 'lucide-react';
 import { getRailwayPlaceFacets } from '@/services/railway-api.service';
-import { parseTripIntent, type TripIntent } from '@/shared/utils/tripIntent';
+import type { TripIntent } from '@/shared/utils/tripIntent';
+import {
+ allocateProvinceDays, applyTripPatch, emptyTrip, extractLocalTurn, itineraryMessage, readSavedTrips, readTripPatch,
+ savedItinerary, toTripIntent, transportFromTrip, writeSavedTrips, type SavedDay, type SavedTrip,
+} from '@/shared/utils/tripContext';
 import TripTimelineMap from './TripTimelineMap';
 import { transportGraph } from '@/shared/transport/hubSeed';
-import { transportContext } from '@/shared/transport/transportIntent';
 import TripTransportCosts from './TripTransportCosts';
 import TripRouteBudget from './TripRouteBudget';
 import { makeRouteLedger, type RouteChoice, type RouteLedger } from '@/shared/transport/routeBudget';
@@ -36,7 +39,7 @@ const API='https://painaidee-api-production.up.railway.app';
 const money=(n:number)=>'฿'+n.toLocaleString('th-TH');
 const missingPrompt=(intent:TripIntent,th:boolean)=>{
   if(!intent.province)return th?'อยากไปเที่ยวจังหวัดไหนครับ?':'Which province would you like to visit?';
-  if(!intent.days||intent.days>5)return th?'อยากเที่ยวกี่วันครับ? (1–5 วัน)':'How many days? (1–5)';
+  if(intent.days<1||intent.days>5)return th?'อยากเที่ยวกี่วันครับ? (1–5 วัน)':'How many days? (1–5)';
   if(intent.totalBudget===null)return th?'ตั้งงบประมาณรวมไว้กี่บาทครับ?':'What is your total budget in baht?';
   if(intent.issues.length)return intent.issues.join(' · ');
   return '';
@@ -81,7 +84,12 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
  },[location.key,location.state]);
  useEffect(()=>{onMascotStatus?.(mascotStatus);},[mascotStatus,onMascotStatus]);
  useEffect(()=>()=>onMascotStatus?.('idle'),[onMascotStatus]);
- const [context,setContext]=useState('');
+ const [trip,setTrip]=useState(emptyTrip);
+ const [lastItinerary,setLastItinerary]=useState<SavedDay[]>([]);
+ const [saved,setSaved]=useState<SavedTrip[]>(readSavedTrips);
+ const [activeSavedId,setActiveSavedId]=useState<string|null>(null);
+ const [saveStatus,setSaveStatus]=useState('');
+ const [openSaved,setOpenSaved]=useState(false);
  const [selectedRoute,setSelectedRoute]=useState<SelectedRoute | null>(null);
  const bottom=useRef<HTMLDivElement>(null);
  useEffect(()=>{
@@ -103,16 +111,26 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
   }
  },[messages,pending,selectedRoute]);
  const add=(role:Message['role'],text:string,plan?:TripPlanResponse)=>setMessages(m=>[...m,{id:Date.now()+Math.random(),role,text,plan}]);
- const userMessages=messages.filter(message => message.role === 'user').map(message => message.text);
- const transport=transportContext(userMessages);
- const parseRequest=(text:string, destinationHint?:string)=>{
-   const provinces=facets.data?.provinces??[];
-   const dest=destinationHint ?? transportContext([text]).destination;
-   const target=dest ? transportGraph.destinations[dest]?.province : undefined;
-   // The verified POI's province takes priority over a province named as where the trip starts.
-   return target && provinces.includes(target)
-     ? parseTripIntent(`${text} ${target}`,[target])
-     : parseTripIntent(text,provinces);
+ const transport=transportFromTrip(trip);
+ const editSaved=(items:SavedTrip[])=>{
+  const ok=writeSavedTrips(items);
+  if(ok)setSaved(items);
+  setSaveStatus(ok?(th?'บันทึกบนเบราว์เซอร์นี้แล้ว':'Saved on this browser'):(th?'เบราว์เซอร์ไม่อนุญาตให้บันทึก':'This browser would not allow saving.'));
+  return ok;
+ };
+ const saveTrip=()=>{
+  const id=activeSavedId??crypto.randomUUID();
+  if(editSaved([{id,trip,updatedAt:Date.now(),itinerary:lastItinerary},...saved.filter(x=>x.id!==id)].slice(0,10)))setActiveSavedId(id);
+ };
+ const openTrip=(item:SavedTrip)=>{
+  resetChat();
+  setTrip(item.trip);
+  setActiveSavedId(item.id);
+  setLastItinerary(item.itinerary);
+  setOpenSaved(false);
+  add('assistant',th?'เปิดทริปที่บันทึกแล้วครับ บอกส่วนที่อยากแก้ หรือพิมพ์ “จัดแผนต่อ” ได้เลย':'Your saved trip is open. Tell me what to change, or ask to continue planning.',
+   item.itinerary.some(d=>d.stops.length)?{province:item.trip.destinations[0],days:item.itinerary.map(d=>({...d,stops:d.stops.map(stop=>({...stop,description:''}))})),
+    completeness:{status:'saved',requestedDays:item.trip.days??item.itinerary.length,plannedDays:item.itinerary.filter(d=>d.stops.length).length}}:undefined);
  };
  const selectRoute=(choice:RouteChoice)=>{
    if (selectedRoute?.choice.id===choice.id) {
@@ -125,7 +143,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
    active?.abort();
    setPending(false);
    setMascotStatus('idle');
-   const details=parseRequest(context,choice.destinationId);
+   const details=toTripIntent(trip,th);
    const initialBudget=selectedRoute?.ledger?.total ?? details.totalBudget;
    const initialOutbound=choice.estimatePerPerson!==null && details.people>=1 && details.people<=10
      ? choice.estimatePerPerson * details.people : null;
@@ -137,64 +155,105 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
  const submit=async(textOverride?:string)=>{
   const value=(textOverride??draft).trim();
   if(!value||request.current||facets.isLoading)return;
-  const nextTransport=transportContext([...userMessages,value]);
-  const sameTrip=nextTransport.destination===transport.destination && nextTransport.origin===transport.origin;
-  const ride=sameTrip ? selectedRoute : null;
-  if (!sameTrip && selectedRoute) setSelectedRoute(null);
-  if (ride && !ride.ledger) {
-   add('assistant',th?'บันทึกงบและค่าเดินทางขาไปในการ์ดก่อนนะครับ แล้วค่อยจัดแผนจากงบที่เหลือ':'Save the outbound fare and budget in the card before planning with the balance.');
-   return;
-  }
-  setDraft('');add('user',value);setMascotStatus('idle');
-  // Follow-up answers fill missing slots; a new full request starts a new plan.
-  const incoming=parseRequest(value);
-  const full=!ride && incoming.province && incoming.days?value:[context,value].filter(Boolean).join(' ');
-  const parsed=ride ? parseRequest(full,ride.choice.destinationId) : full===value?incoming:parseRequest(full,nextTransport.destination);
-  const balance=ride?.ledger?.balance;
-  if (balance!==undefined) {
-   if (balance < 500*Math.max(parsed.days,1)*parsed.people) {
-    add('assistant',th?'งบที่เหลือหลังหักขาไปยังไม่พอกับจำนวนวันและคนที่ระบุ ลองลดวัน แก้งบ หรือเลือกเส้นทางอื่นครับ':'The balance after outbound transport is too low for the trip length and party. Adjust it before continuing.');
-    return;
-   }
-   parsed.totalBudget=balance;
-   parsed.issues=parsed.issues.filter(issue=>!issue.includes('งบรวม'));
-   // Intercity transit does not imply hiring a car after arrival.
-   parsed.transport=/(?:เช่ารถ|ขับรถเที่ยว|rent a car|self-drive)/i.test(full) ? 'car' : 'public';
-  }
-  setContext(full);
-  const question=missingPrompt(parsed,th);
-  if(question){add('assistant',question);return;}
-  const message=balance===undefined ? full : (
-    `Remaining trip budget: ${balance} THB (outbound journey already deducted; ignore previous budget amounts). ` +
-    full.slice(-390)
-  ).slice(0,500);
+  setDraft('');add('user',value);setSaveStatus('');
   const controller=new AbortController();
   request.current=controller;
   setPending(true);setMascotStatus('thinking');
   try{
+   const provinces=facets.data?.provinces??[];
+   const local=extractLocalTurn(value,trip,provinces);
+   let inferred={};
+   // Executable API route in full deployments. Missing/unsupported free inference uses the local patch.
+   const intentController=new AbortController();
+   const intentTimeout=setTimeout(()=>intentController.abort(),4600);
+   const abortIntent=()=>intentController.abort();
+   controller.signal.addEventListener('abort',abortIntent,{once:true});
+   try {
+    const response=await fetch('/api/ai/trip-intent',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({message:value,context:trip}),signal:intentController.signal});
+    if(response.ok)inferred=readTripPatch((await response.json()).patch,provinces);
+   } catch { /* deterministic parser remains usable */ }
+   finally {clearTimeout(intentTimeout);controller.signal.removeEventListener('abort',abortIntent);}
+   if(request.current!==controller)return;
+   const next=applyTripPatch(trip,{...inferred,...local});
+   setTrip(next);
+   if(JSON.stringify(next)!==JSON.stringify(trip))setLastItinerary([]);
+   const nextTransport=transportFromTrip(next);
+   const sameRoute=nextTransport.destination===transport.destination&&nextTransport.origin===transport.origin
+    &&next.people===trip.people&&next.transport===trip.transport;
+   const ride=sameRoute?selectedRoute:null;
+   if(!sameRoute&&selectedRoute)setSelectedRoute(null);
+   const parsed=toTripIntent(next,th);
+   if(ride&&!ride.ledger){
+    add('assistant',th?'บันทึกงบและค่าเดินทางขาไปในการ์ดก่อนนะครับ แล้วค่อยจัดแผนจากงบที่เหลือ':'Save the outbound fare and budget in the card before planning with the balance.');
+    setMascotStatus('idle');return;
+   }
+   const balance=ride?.ledger? (next.budget!==trip.budget||next.budgetUnit!==trip.budgetUnit||
+     (next.budgetUnit==='person_day'&&next.days!==trip.days)
+     ? (parsed.totalBudget??ride.ledger.total)-ride.ledger.outbound : ride.ledger.balance):undefined;
+   if(ride?.ledger&&balance!==undefined&&balance!==ride.ledger.balance&&parsed.totalBudget!==null){
+    const ledger=makeRouteLedger(parsed.totalBudget,ride.ledger.outbound,ride.ledger.estimated);
+    setSelectedRoute({...ride,initialBudget:parsed.totalBudget,ledger});
+   }
+   if(balance!==undefined){
+    parsed.totalBudget=balance;
+    // Intercity transit does not imply hiring a car after arrival.
+    parsed.transport=/เช่ารถ|ขับรถเที่ยว|rent a car|self-drive/i.test(value)?'car':'public';
+   }
+   const question=missingPrompt(parsed,th);
+   if(question){add('assistant',question);setMascotStatus('idle');return;}
+   if(balance!==undefined&&balance<500*parsed.days*parsed.people){
+    add('assistant',th?'งบที่เหลือหลังหักขาไปยังไม่พอกับจำนวนวันและคนที่ระบุ ลองลดวัน แก้งบ หรือเลือกเส้นทางอื่นครับ':'The balance after outbound transport is too low for the trip length and party.');
+    setMascotStatus('idle');return;
+   }
    const timeout=setTimeout(()=>controller.abort(),65000);
-   let result: TripPlanResponse | null = null;let usedFallback=false;
+   let result:TripPlanResponse;
+   let usedFallback=false;
    try{
-    const response=await fetch(API+'/api/ai/trip-plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,province:parsed.province,days:parsed.days,people:parsed.people,budget:parsed.totalBudget,transport:parsed.transport}),signal:controller.signal});
-    if(response.ok)result=await response.json();
-    else{
-     const body=await response.json().catch(()=>({}));
+    const segments=allocateProvinceDays(next.destinations,parsed.days,parsed.totalBudget!);
+    const planFor=async(segment:typeof segments[number]):Promise<TripPlanResponse>=>{
+     const {province,days,budget}=segment;
+     const response=await fetch(API+'/api/ai/trip-plan',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({message:itineraryMessage(next,province,budget,days,parsed.people),
+       province,days,people:parsed.people,budget,transport:parsed.transport}),signal:controller.signal});
+     if(response.ok)return response.json();
      if(response.status===429)throw Error(th?'มีคำขอมากเกินไป กรุณารอสักครู่':'Too many requests. Please wait.');
-     if(response.status>=500||response.status===422){usedFallback=true;}else throw Error(body.error||'Unable to plan this trip');
-    }
-    if(usedFallback){
-     const fallback=await fetch(API+'/api/trips/basic-road-plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({province:parsed.province,days:parsed.days,transport:parsed.transport,maxRoadMinutes:parsed.avoidLongDrives?45:90}),signal:controller.signal});
-     if(!fallback.ok)throw Error(th?`ยังไม่มีสถานที่หรือเส้นทางที่ตรวจสอบได้ครบสำหรับ ${parsed.province} ลองเปลี่ยนจังหวัดหรือปรับเงื่อนไขการเดินทาง`:`There are not enough verified places or roads for ${parsed.province}. Try another province or adjust your constraints.`);
-     const basic: BasicTripPlanResponse = await fallback.json();
-     result={province:parsed.province,days:Array.from({length:parsed.days},(_,i)=>({day:i+1,stops:(basic.stops||[]).filter(s=>s.day===i+1).map(s=>s.place)})),completeness:{status:basic.status,requestedDays:parsed.days,plannedDays:new Set((basic.stops||[]).map(s=>s.day)).size},provider:'smart_fallback',budget:{estimatedTotal:parsed.totalBudget}};
+     if(response.status<500&&response.status!==422){
+      const body=await response.json().catch(()=>({}));
+      throw Error(body.error||'Unable to plan this trip');
+     }
+     usedFallback=true;
+     const fallback=await fetch(API+'/api/trips/basic-road-plan',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({province,days,transport:parsed.transport,maxRoadMinutes:parsed.avoidLongDrives?45:90}),signal:controller.signal});
+     if(!fallback.ok)throw Error(th?`ยังไม่มีสถานที่หรือเส้นทางที่ตรวจสอบได้ครบสำหรับ ${province}`:`There are not enough verified places or roads for ${province}.`);
+     const basic:BasicTripPlanResponse=await fallback.json();
+     return {province,days:Array.from({length:days},(_,i)=>({day:i+1,stops:(basic.stops||[]).filter(stop=>stop.day===i+1).map(stop=>stop.place)})),
+      completeness:{status:basic.status,requestedDays:days,plannedDays:new Set((basic.stops||[]).map(stop=>stop.day)).size},
+      provider:'smart_fallback',budget:{estimatedTotal:budget}};
+    };
+    if(segments.length===1){
+     result=await planFor(segments[0]);
+    }else{
+     const parts=await Promise.allSettled(segments.map(planFor));
+     if(parts.every(part=>part.status==='rejected'))throw (parts[0] as PromiseRejectedResult).reason;
+     const days=parts.flatMap((part,i)=>{
+      const {days:count,offset}=segments[i];
+      return Array.from({length:count},(_,j)=>({day:offset+j+1,
+       stops:part.status==='fulfilled'?part.value.days?.find(d=>d.day===j+1)?.stops??[]:[]}));
+     });
+     result={province:parsed.province,days,completeness:{status:'partial',requestedDays:parsed.days,
+       plannedDays:days.filter(day=>day.stops.length>0).length}};
     }
    }finally{clearTimeout(timeout);}
    if(request.current!==controller)return;
    setMascotStatus(result?.days?.some(day=>day.stops?.some(Boolean))?'success':'idle');
    const complete=result?.completeness?.status==='complete';
    const source=usedFallback||result?.provider==='smart_fallback'?(th?'Smart Planner สร้างแผนจากสถานที่และเส้นทางที่ตรวจสอบได้':'Smart Planner used checked destinations and roads'):result?.recovery?.googlePlacesUsed?(th?'AI + Smart Planner เสริมสถานที่จาก Google Maps':'AI + Smart Planner supplemented by Google Maps'):result?.recovery?(th?'AI + Smart Planner เติมเฉพาะส่วนที่ขาด':'AI + Smart Planner filled missing parts'):(th?'AI จัดแผนและตรวจเงื่อนไขแล้ว':'AI planned and checked the trip');
-   add('assistant',`${source}\n${complete?(th?'จัดแผนครบตามจำนวนวันที่ขอ':'All requested days planned'):(th?'แผนบางส่วน: ยังมีวันที่หรือเส้นทางที่ตรวจสอบไม่ครบ':'Partial plan: some days or roads remain unverified')}\n${parsed.province} · ${parsed.days} ${th?'วัน':'days'} · ${money(parsed.totalBudget!)} ${balance===undefined?(th?'งบที่ระบุ':'requested budget'):(th?'งบหลังหักค่าเดินทางขาไป':'budget after outbound travel')}`,result);
-  }catch(error){if(request.current!==controller)return;setMascotStatus('error');setDraft(previous=>previous||value);setContext(context);add('assistant',error instanceof Error&&error.name==='AbortError'?(th?'การสร้างแผนใช้เวลานานเกินไป กรุณาลองใหม่':'Request timed out. Please retry.'):(error instanceof Error?error.message:(th?'เกิดข้อผิดพลาด กรุณาลองใหม่':'Something went wrong.')));}
+   const multi=next.destinations.length>1?(th?'จัดแผนทีละจังหวัด ยังไม่ยืนยันเวลาและค่าเดินทางระหว่างจังหวัด':'Plans by province. Interprovince travel time and costs are not verified.'):source;
+   const requested=next.destinations.join(' → ');
+   setLastItinerary(savedItinerary(result?.days));
+   add('assistant',`${multi}\n${complete?(th?'จัดแผนครบตามจำนวนวันที่ขอ':'All requested days planned'):(th?'แผนบางส่วน: ยังมีวันที่หรือเส้นทางที่ตรวจสอบไม่ครบ':'Partial plan: some days or roads remain unverified')}\n${requested} · ${parsed.days} ${th?'วัน':'days'} · ${money(parsed.totalBudget!)} ${balance===undefined?(th?'งบที่ระบุ':'requested budget'):(th?'งบหลังหักค่าเดินทางขาไป':'budget after outbound travel')}`,result);
+  }catch(error){if(request.current!==controller)return;setMascotStatus('error');setDraft(previous=>previous||value);add('assistant',error instanceof Error&&error.name==='AbortError'?(th?'การสร้างแผนใช้เวลานานเกินไป กรุณาลองใหม่':'Request timed out. Please retry.'):(error instanceof Error?error.message:(th?'เกิดข้อผิดพลาด กรุณาลองใหม่':'Something went wrong.')));}
   finally{
    if(request.current===controller){request.current=null;setPending(false);}
   }
@@ -205,7 +264,10 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
   active?.abort();
   setPending(false);
   setMessages([]);
-  setContext('');
+  setTrip(emptyTrip());
+  setLastItinerary([]);
+  setActiveSavedId(null);
+  setSaveStatus('');
   setSelectedRoute(null);
   setDraft('');
   setMascotStatus('idle');
@@ -215,11 +277,34 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
    <Link to="/" aria-label={th?'กลับหน้าแรก':'Home'} className="shrink-0 rounded-full p-2 hover:bg-muted"><ArrowLeft className="h-5 w-5"/></Link>
    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-teal-500/15 text-teal-500"><Sparkles className="h-5 w-5"/></span>
    <div className="min-w-0 flex-1"><h1 className="font-semibold">PaiNaiDee AI</h1><p className="text-xs text-muted-foreground">{th?'ผู้ช่วยวางแผนเที่ยวส่วนตัว':'Your personal trip planner'}</p></div>
+   <button type="button" className="shrink-0 rounded-lg border px-2 py-2 text-xs" aria-expanded={openSaved}
+     onClick={()=>setOpenSaved(v=>!v)}>{th?'แผนที่บันทึก':'Saved trips'}</button>
    <button type="button" onClick={resetChat} aria-label={th?'เริ่มแชตใหม่':'New chat'} className="shrink-0 rounded-full border p-2"><Plus className="h-5 w-5"/></button>
   </header>
   <main className="min-h-0 min-w-0 w-full flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-4 sm:px-6" aria-label={th?'บทสนทนาวางแผนเที่ยว':'Trip planning conversation'}>
    <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-4">
     {referenceId&&<div className="rounded-2xl border bg-card p-4 text-sm">{reference.isLoading?(th?'กำลังโหลดสถานที่อ้างอิง...':'Loading destination context...'):reference.data?<><p className="font-semibold">{th?'สถานที่ที่สนใจ':'Destination context'}</p><Link className="mt-1 inline-block underline" to={`/attraction/${encodeURIComponent(reference.data.id)}`}>{th?reference.data.nameLocal||reference.data.name:reference.data.name}</Link><p className="mt-2 text-xs text-muted-foreground">{th?'ใช้เป็นบริบทในการถาม ยังไม่รับประกันว่าสถานที่จะถูกเพิ่มลงแผน':'Used as planning context. Inclusion in the generated itinerary is not guaranteed.'}</p></>:(th?'โหลดสถานที่อ้างอิงไม่ได้ คุณยังเริ่มวางแผนได้ตามปกติ':'Destination context unavailable. You can still plan a trip.')}</div>}
+    {openSaved&&<section aria-label={th?'แผนที่บันทึก':'Saved trips'} className="space-y-2 rounded-2xl border bg-card p-3 text-sm">
+     <p className="text-muted-foreground">{th?'บันทึกเงื่อนไขและแผนจากคลังไปไหนดีในเบราว์เซอร์นี้ ไม่เก็บแชตหรือสถานที่จาก Google Maps':'Trip details and PaiNaiDee itinerary stops stay in this browser. Chat and Google Maps places are not saved.'}</p>
+     {!saved.length&&<p>{th?'ยังไม่มีทริปที่บันทึก':'No saved trips yet'}</p>}
+     {saved.map(item=><div key={item.id} className="flex items-center justify-between gap-2">
+      <button type="button" className="text-left underline" onClick={()=>openTrip(item)}>{item.trip.destinations.join(' → ')|| (th?'ทริปยังไม่ระบุปลายทาง':'Untitled trip')}</button>
+      <button type="button" className="shrink-0 rounded border px-2 py-1 text-xs" aria-label={(th?'ลบทริป ':'Delete trip ')+item.trip.destinations.join(' → ')}
+       onClick={()=>{if(editSaved(saved.filter(x=>x.id!==item.id))&&activeSavedId===item.id)setActiveSavedId(null);}}>{th?'ลบ':'Delete'}</button>
+     </div>)}
+    </section>}
+    {trip.destinations.length>0&&<section aria-label={th?'เงื่อนไขทริป':'Trip details'} className="rounded-2xl border border-teal-500/30 bg-card p-3 text-sm">
+     <p className="font-semibold">{th?'เงื่อนไขทริป':'Trip details'}</p>
+     <p>{[trip.origin,...trip.destinations].filter(Boolean).join(' → ')}</p>
+     <p className="mt-1 text-xs text-muted-foreground">{[
+      trip.days!==null?`${trip.days} ${th?'วัน':'days'}`:null,
+      trip.people!==null?`${trip.people} ${th?'คน':'travelers'}`:null,
+      trip.budget!==null?`${money(trip.budget)}${trip.budgetUnit==='person_day'?(th?' / คน / วัน':' / person / day'):''}`:null,
+      trip.waypoints.length?`${th?'จุดแวะ:':'Stops:'} ${trip.waypoints.map(w=>w.name).join(', ')}`:null,
+     ].filter(Boolean).join(' · ')}</p>
+     <button type="button" onClick={saveTrip} className="mt-2 rounded-lg border px-3 py-2 text-xs">{activeSavedId?(th?'อัปเดตแผนที่บันทึก':'Update saved trip'):(th?'บันทึกทริป':'Save trip')}</button>
+    </section>}
+    {saveStatus&&<p role="status" className="text-xs text-muted-foreground">{saveStatus}</p>}
     {!messages.length&&<div className="space-y-4 py-10 text-center"><span className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-teal-500/10 text-teal-500"><Sparkles className="h-8 w-8"/></span><h2 className="text-2xl font-bold">{th?'อยากไปเที่ยวที่ไหน?':'Where would you like to go?'}</h2><p className="text-sm text-muted-foreground">{th?'บอกจังหวัด จำนวนวัน งบรวม และสไตล์ที่ชอบได้เลย':'Tell me your destination, days, budget and travel style'}</p><button type="button" onClick={()=>submit(th?'อยากเที่ยวเชียงใหม่ 3 วัน งบ 6000 บาท เน้นธรรมชาติ ไม่อยากขับรถไกล':'Chiang Mai 3 days budget 6000 baht nature short drives')} className="rounded-2xl border px-4 py-3 text-left text-sm hover:bg-muted">{th?'ลอง: เชียงใหม่ 3 วัน งบ 6,000 บาท เน้นธรรมชาติ':'Try: Chiang Mai, 3 days, ฿6,000, nature'}</button></div>}
     {messages.map(message=><div key={message.id} className={message.role==='user'?'flex min-w-0 justify-end':'flex min-w-0 items-start gap-1.5 sm:gap-2'}>
      {message.role==='assistant'&&<span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-500/15 text-teal-500"><Bot className="h-4 w-4"/></span>}
