@@ -88,7 +88,7 @@ it('reuses the same public transport hubs for Donsak, and does not invent option
   expect(screen.getAllByText(/ → Seatran Donsak Pier/)).toHaveLength(3);
   expect(screen.getByRole('article',{name:'Rail + onward transport'})).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Origin'), { target: { value: 'Bueng Kan' } });
-  expect(screen.getByRole('status')).toHaveTextContent('No complete route');
+  expect(screen.getByRole('status')).toHaveTextContent(/complete route for these places/);
   expect(screen.queryByRole('article')).not.toBeInTheDocument();
   expect(screen.getByRole('link',{name:'Search BKS coaches'})).toHaveAttribute('href','https://tstweb.transport.co.th/Home');
 });
