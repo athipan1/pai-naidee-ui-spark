@@ -6,6 +6,8 @@ import { ArrowLeft, Send, Sparkles, LoaderCircle, Plus, Bot, UserRound } from 'l
 import { getRailwayPlaceFacets } from '@/services/railway-api.service';
 import { parseTripIntent, type TripIntent } from '@/shared/utils/tripIntent';
 import TripTimelineMap from './TripTimelineMap';
+import { transportGraph } from '@/shared/transport/hubSeed';
+import { transportContext } from '@/shared/transport/transportIntent';
 import TripTransportCosts from './TripTransportCosts';
 import type { TripStop } from '@/shared/utils/tripPlanner';
 import type { AttractionDetail } from '@/shared/types/attraction';
@@ -103,9 +105,17 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
   setDraft('');add('user',value);setMascotStatus('idle');
   // Follow-up answers fill missing slots; a new full request starts a new plan.
   const provinces=facets.data?.provinces??[];
-  const incoming=parseTripIntent(value,provinces);
+  const parseRequest=(text:string)=>{
+   const dest=transportContext([text]).destination;
+   const target=dest ? transportGraph.destinations[dest]?.province : undefined;
+   // The verified POI's province takes priority over a province named as where the trip starts.
+   return target && provinces.includes(target)
+     ? parseTripIntent(`${text} ${target}`,[target])
+     : parseTripIntent(text,provinces);
+  };
+  const incoming=parseRequest(value);
   const full=incoming.province&&incoming.days?value:[context,value].filter(Boolean).join(' ');
-  const parsed=full===value?incoming:parseTripIntent(full,provinces);
+  const parsed=full===value?incoming:parseRequest(full);
   setContext(full);
   const question=missingPrompt(parsed,th);
   if(question){add('assistant',question);return;}
@@ -150,6 +160,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
   setDraft('');
   setMascotStatus('idle');
  };
+ const transport = transportContext(messages.filter(message => message.role === 'user').map(message => message.text));
  return <div className="relative flex h-[100dvh] min-h-0 w-full max-w-full min-w-0 flex-col overflow-hidden bg-background">
   <header className="z-20 flex w-full min-w-0 shrink-0 items-center gap-2 border-b bg-background/95 px-3 py-3 backdrop-blur sm:gap-3 sm:px-4">
    <Link to="/" aria-label={th?'กลับหน้าแรก':'Home'} className="shrink-0 rounded-full p-2 hover:bg-muted"><ArrowLeft className="h-5 w-5"/></Link>
@@ -169,12 +180,8 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
      </div>
      {message.role==='user'&&<span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted"><UserRound className="h-4 w-4"/></span>}
     </div>)}
-    {messages.some(message => message.role === 'user' && /เขาสก|khao[ -]*sok/i.test(message.text)) && <TripTransportCosts th={th} pilotOrigin={(() => {
-      const latestOrigin = [...messages].reverse().find(message => message.role === 'user' &&
-        /(?:จาก|(?:ตอนนี้)?อยู่(?:ที่)?)s*[ก-๙]|froms+w/i.test(message.text));
-      if (!latestOrigin || /ไม่s*(?:ได้)?s*(?:ออก|ไป|เดินทาง|เริ่ม|อยู่)s*(?:จาก)?s*ระยอง/.test(latestOrigin.text)) return '';
-      return /(?:จาก|อยู่(?:ที่)?)s*(?:จังหวัด)?s*ระยอง(?=$|[^ก-๙]|ไป)|froms+rayong/i.test(latestOrigin.text) ? 'ระยอง' : '';
-    })()} />}
+    {transport.destination && <TripTransportCosts key={`${transport.destination}:${transport.origin}`} th={th}
+      destinationId={transport.destination} suggestedOrigin={transport.origin} />}
     {pending&&<div role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="h-4 w-4 animate-spin"/>{th?'กำลังจัดทริปและตรวจเส้นทางถนน...':'Planning and verifying road routes...'}</div>}
     <div ref={bottom}/>
    </div>

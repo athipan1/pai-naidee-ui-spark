@@ -5,32 +5,51 @@ import TripTransportCosts from '@/app/pages/TripTransportCosts';
 import { FUEL_SOURCE } from '@/shared/utils/fuelReference';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
-function show(pilotOrigin?: string) {
+function show(suggestedOrigin?: string, destinationId = 'khao-sok') {
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0 } } });
-  render(<QueryClientProvider client={client}><TripTransportCosts th={false} pilotOrigin={pilotOrigin} /></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><TripTransportCosts th={false} destinationId={destinationId} suggestedOrigin={suggestedOrigin} /></QueryClientProvider>);
 }
 
-it('shows per-person estimates and matching seller links without fetching fare data', () => {
-  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-06T12:00:00Z'));
+it('compares verified coach and flight journeys without fetching fare data', () => {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-07T12:00:00Z'));
   const fetchSpy = vi.spyOn(globalThis, 'fetch');
   show();
   fireEvent.click(screen.getByRole('button', { name: 'Public transport' }));
   fireEvent.change(screen.getByLabelText('Origin'), { target: { value: 'Rayong' } });
-  for (const price of [200, 780, 210]) expect(screen.getByText(`About ${price} THB`)).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'Estimated outbound fares per person' })).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: /ThaiRoute: Rayong/ })).toHaveAttribute('href', expect.stringContaining('/35113'));
-  expect(screen.getByRole('link', { name: /12Go: Bangkok/ })).toHaveAttribute('href', 'https://12go.asia/en/bus/bangkok/surat-thani');
-  expect(screen.getByRole('link', { name: /12Go: Surat Thani Town/ })).toHaveAttribute('href', 'https://12go.asia/en/van/surat-thani-town/khao-sok');
-  expect(screen.getByText(/Station transfers are not included/)).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Coach + onward transport' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Flight + ground transfer' })).toBeInTheDocument();
+  expect(screen.getByText('About 621 THB per person')).toBeInTheDocument();
+  expect(screen.getByText('About 400 THB per person')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /Vietjet: Suvarnabhumi/ })).toHaveAttribute('href', expect.stringContaining('vietjetair.com'));
+  expect(screen.getByText(/Change terminals and arrange local transport/)).toBeInTheDocument();
+  expect(screen.getAllByText(/Total unavailable/)).toHaveLength(2);
+  expect(screen.queryByText(/Estimated outbound total/)).not.toBeInTheDocument();
   expect(fetchSpy).not.toHaveBeenCalled();
 });
 
-it('keeps the links without displaying stale prices', () => {
-  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-07T12:00:00Z'));
+it('keeps the links without displaying expired estimates', () => {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-06T00:00:00+07:00'));
   show('Rayong');
   fireEvent.click(screen.getByRole('button', { name: 'Public transport' }));
   expect(screen.queryByText(/About \d+ THB/)).not.toBeInTheDocument();
-  expect(screen.getAllByRole('link')).toHaveLength(3);
+  expect(screen.getAllByRole('link')).toHaveLength(6);
+});
+
+it('reuses the same public transport hubs for Donsak, and does not invent options for an unknown origin', () => {
+  show('Bangkok', 'donsak-seatran');
+  fireEvent.click(screen.getByRole('button', { name: 'Public transport' }));
+  expect(screen.getAllByText(/ → Seatran Donsak Pier/)).toHaveLength(2);
+  fireEvent.change(screen.getByLabelText('Origin'), { target: { value: 'Chiang Mai' } });
+  expect(screen.getByRole('status')).toHaveTextContent('No complete route');
+  expect(screen.queryByRole('link')).not.toBeInTheDocument();
+});
+
+it('does not apply the Khao Sok road distance to another destination', () => {
+  show('Rayong', 'donsak-seatran');
+  fireEvent.click(screen.getByRole('button', { name: 'Drive yourself' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Car' }));
+  expect(screen.getByLabelText('Outbound distance (km)')).toBeInTheDocument();
+  expect(screen.queryByText(/880 km/)).not.toBeInTheDocument();
 });
 
 it('shows just distance and calculated cost for the Rayong car pilot', async () => {
