@@ -93,14 +93,21 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
                 : journey.legs.length === 1 ? l('ไม่ต้องต่อรถ', 'No transfers') : l('ต่อรถตามเส้นทาง', 'Continue by connecting transport');
             const routeId = `${destinationId}:${originId}:${journey.kind}`;
             return <article key={routeId} aria-label={routeTitle} className="min-w-0 space-y-1 rounded-xl border px-3 pt-3">
-              <h3 className="text-base font-semibold">{routeTitle}</h3>
+              <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                <h3 className="text-base font-semibold">{routeTitle}</h3>
+                {(fareTotal === null || hasFeeder) && <div className="flex min-w-0 flex-wrap gap-1.5">
+                  {fareTotal === null && <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+                    {l('เช็กราคาบางช่วง', 'Check some fares')}
+                  </span>}
+                  {hasFeeder && <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-800 dark:bg-slate-800 dark:text-slate-100">
+                    {l('จองแยก 2 ช่วง', '2 separate bookings')}
+                  </span>}
+                </div>}
+              </div>
               <p className="text-sm text-muted-foreground">{shortRoute}</p>
-              {hasFeeder && <p className="text-xs text-muted-foreground">{l(
-                'รถไปสถานีต้นทางจองแยก', 'Book the ride to the coach terminal separately',
-              )}</p>}
-              <p className="text-xs font-medium">{fareTotal !== null
-                ? l(`ขาไปรวมราว ${n(fareTotal)} บาท/คน`, `Estimated outbound total: ${n(fareTotal)} THB per person`)
-                : l('เช็กราคาตามวันเดินทาง', 'Check prices for your travel date')}</p>
+              {fareTotal !== null && <p className="text-xs font-medium">{
+                l(`ขาไปรวมราว ${n(fareTotal)} บาท/คน`, `Estimated outbound total: ${n(fareTotal)} THB per person`)
+              }</p>}
               <details className="group">
                 <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-md text-sm font-semibold text-teal-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700 dark:text-teal-300 [&::-webkit-details-marker]:hidden">
                   <span className="group-open:hidden">{l('ดูรายละเอียด', 'Show details')}</span>

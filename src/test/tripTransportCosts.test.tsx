@@ -19,7 +19,8 @@ it('starts with a short summary and keeps links behind the native disclosure', (
   fireEvent.click(screen.getByRole('button', { name: 'Public transport' }));
   const ticket = screen.getByRole('article', { name: 'Through coach ticket to Khao Sok' });
   expect(ticket).toHaveTextContent('Change coaches at the same terminal on one ticket');
-  expect(ticket).toHaveTextContent('Book the ride to the coach terminal separately');
+  expect(ticket).toHaveTextContent('2 separate bookings');
+  expect(ticket).toHaveTextContent('Check some fares');
   // jsdom does not implement the browser's closed-details accessibility tree.
   const disclosure = ticket.querySelector('details');
   expect(disclosure).not.toHaveAttribute('open');
@@ -66,6 +67,7 @@ it('does not require a separately booked feeder when starting in Bangkok', () =>
   show('Bangkok');
   fireEvent.click(screen.getByRole('button', { name: 'Public transport' }));
   openAllDetails();
+  expect(screen.getByRole('article', { name: 'Through coach ticket to Khao Sok' })).not.toHaveTextContent('2 separate bookings');
   expect(screen.getByRole('article', { name: 'Through coach ticket to Khao Sok' })).not.toHaveTextContent('Book the feeder');
   expect(screen.getAllByRole('link', { name: /BusX:/ })).toHaveLength(1);
 });

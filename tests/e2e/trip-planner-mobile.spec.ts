@@ -194,11 +194,15 @@ test('hub graph compares coach and flight from the trip chat without skipping te
   const ticket = inbound.getByRole('article', { name: 'รถทัวร์ตั๋วเดียวถึงเขาสก' });
   const ticketLink = ticket.getByRole('link', { name: /BusX/ });
   await expect(ticket.getByText('เปลี่ยนรถที่สถานีเดิมในตั๋วเดียว')).toBeVisible();
-  await expect(ticket.getByText('รถไปสถานีต้นทางจองแยก')).toBeVisible();
+  await expect(ticket.getByText('จองแยก 2 ช่วง', { exact: true })).toBeVisible();
+  await expect(ticket.getByText('เช็กราคาบางช่วง', { exact: true })).toBeVisible();
+  await expect(ticket.getByText(/ยังรวมค่าเดินทางไม่ได้/)).toBeHidden();
+  await expect(ticket.getByText(/รถช่วงแรกไปจุดขึ้นรถทัวร์ต้องจองแยก/)).toBeHidden();
   await expect(inbound.locator('details[open]')).toHaveCount(0);
   await expect(ticketLink).toHaveCount(0);
   await ticket.getByText('ดูรายละเอียด', { exact: true }).click();
   await expect(inbound.locator('details[open]')).toHaveCount(1);
+  await expect(ticket.getByText(/ยังรวมค่าเดินทางไม่ได้/)).toBeVisible();
   await expect(ticket.getByText(/เปลี่ยนรถที่ สถานีขนส่งสุราษฎร์ธานี โดยไม่ต้องย้ายสถานี/)).toBeVisible();
   await expect(ticket.getByText(/รถช่วงแรกไปจุดขึ้นรถทัวร์ต้องจองแยก/)).toBeVisible();
   await expect(ticket.getByText(/สายใต้ใหม่ → ศาลาปากทางเข้าเขาสก/)).toBeVisible();
