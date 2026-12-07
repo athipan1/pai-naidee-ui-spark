@@ -45,6 +45,30 @@ test('legal pages are public and reachable from trip planner on mobile', async (
   await expect(page.getByRole('link', { name: 'ข้อกำหนด Google Maps Platform' })).toHaveAttribute('href', 'https://cloud.google.com/maps-platform/terms');
 });
 
+test('nationwide pickup offers supported rail/flight and handles an uncovered province safely',async({page})=>{
+ await page.goto('/trip-planner');
+ await page.getByText('ค้นเส้นทางทั่วไทย',{exact:true}).click();
+ const picker=page.getByRole('region',{name:'ค้นเส้นทางระหว่างจังหวัด'});
+ const from=picker.getByLabel('เลือกจังหวัดต้นทาง');
+ const to=picker.getByLabel('เลือกจังหวัดปลายทาง');
+ await expect(from.locator('option')).toHaveCount(78);
+ await expect(to.locator('option')).toHaveCount(78);
+ await from.selectOption('province:กรุงเทพฯ');
+ await to.selectOption('province:เชียงใหม่');
+ await expect(picker.getByRole('article',{name:'รถไฟ',exact:true})).toBeVisible();
+ await expect(picker.getByRole('article',{name:'เครื่องบิน',exact:true})).toContainText('บินตรงถึงสนามบินปลายทาง');
+ await expect(picker.getByLabel('จังหวัดต้นทาง',{exact:true})).toHaveCount(0);
+ const train=picker.getByRole('article',{name:'รถไฟ',exact:true});
+ await train.getByText('ดูรายละเอียด',{exact:true}).click();
+ await expect(train.getByRole('link',{name:/เช็กรอบและราคา/})).toHaveAttribute('href','https://dticket.railway.co.th/');
+ await expect(train.getByText(/ตัวอย่างขบวนที่จอดทั้งสองสถานี/)).toBeVisible();
+ await to.selectOption('province:บึงกาฬ');
+ await expect(picker.getByRole('status')).toContainText('ยังไม่มีข้อมูลจุดต่อรถครบ');
+ await expect(picker.getByRole('article')).toHaveCount(0);
+ await expect(picker.getByRole('link',{name:'ค้นรถทัวร์ บขส.'})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+});
+
 test('complete Chiang Mai prompt renders three-day itinerary and expandable map without crashing', async ({ page }) => {
   const browserErrors: string[] = [];
   page.on('pageerror', error => browserErrors.push(error.message));
@@ -222,7 +246,7 @@ test('hub graph compares coach and flight from the trip chat without skipping te
   await expect(flight.getByText(/ยังรวมค่าเดินทางไม่ได้/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 
-  await inbound.getByRole('textbox', { name: 'จังหวัดต้นทาง' }).fill('เชียงใหม่');
+  await inbound.getByLabel('จังหวัดต้นทาง', { exact: true }).fill('บึงกาฬ');
   await expect(inbound.getByRole('status')).toContainText('ยังไม่มีข้อมูลจุดต่อรถครบ');
   await expect(inbound.getByRole('article')).toHaveCount(0);
   await chat.fill('เปลี่ยนไปท่าเรือดอนสัก');

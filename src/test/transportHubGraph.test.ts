@@ -10,7 +10,11 @@ describe('transport hub graph', () => {
     for (const origin of Object.values(graph.origins)) {
       for (const hub of origin.hubs) expect(graph.hubs[hub]).toBeDefined();
     }
-    for (const dest of Object.values(graph.destinations)) expect(graph.hubs[dest.hub]).toBeDefined();
+    for (const [id,dest] of Object.entries(graph.destinations)) {
+      if(dest.hub)expect(graph.hubs[dest.hub]).toBeDefined();
+      else expect(id.startsWith('province:')).toBe(true); // An uncovered province has no invented terminal.
+      for (const alt of dest.alternativeHubs??[]) expect(graph.hubs[alt]).toBeDefined();
+    }
     for (const leg of graph.legs) {
       expect(graph.hubs[leg.from]).toBeDefined();
       expect(graph.hubs[leg.to]).toBeDefined();
@@ -36,7 +40,10 @@ describe('transport hub graph', () => {
   });
 
   it('reuses the trunk for new spokes and supports short last-mile-only trips without suggesting a flight', () => {
-    const [ground, air] = planJourneys(graph, 'bangkok', 'donsak-seatran');
+    const options = planJourneys(graph, 'bangkok', 'donsak-seatran');
+    const ground=options.find(path=>path.kind==='ground')!;
+    const air=options.find(path=>path.kind==='flight')!;
+    expect(options.some(path=>path.kind==='train')).toBe(true);
     expect(hubs(ground)).toEqual(['saiTai', 'suratTerminal', 'suratTown', 'donsakSeatran']);
     expect(hubs(air)).toEqual(['bkk', 'urt', 'donsakSeatran']);
     const local = planJourneys(graph, 'surat', 'khao-sok');
@@ -84,8 +91,9 @@ describe('transport hub graph', () => {
     expect(transportContext(['ตอนนี้อยู่ ระยอง อยากไปเที่ยวเขาสก', 'เดินทางเอง'])).toEqual({ origin: 'ระยอง', destination: 'khao-sok' });
     expect(transportContext(['Travel from Bangkok to Khao Sok'])).toEqual({ origin: 'กรุงเทพฯ', destination: 'khao-sok' });
     expect(transportContext(['อยากไปท่าเรือดอนสัก', 'ต้นทาง: สุราษฎร์ธานี'])).toEqual({ origin: 'สุราษฎร์ธานี', destination: 'donsak-seatran' });
-    expect(transportContext(['อยู่ระยอง ไปเขาสก', 'ออกจากชลบุรี'])).toEqual({ origin: '', destination: 'khao-sok' });
+    expect(transportContext(['อยู่ระยอง ไปเขาสก', 'ออกจากชลบุรี'])).toEqual({ origin: 'ชลบุรี', destination: 'khao-sok' });
     expect(transportContext(['อยู่ระยอง ไปเขาสก', 'ไม่ได้ออกจากระยอง'])).toEqual({ origin: '', destination: 'khao-sok' });
-    expect(transportContext(['อยู่ระยอง ไปเขาสก', 'อยากไปเที่ยวเชียงใหม่'])).toEqual({ origin: 'ระยอง', destination: undefined });
+    expect(transportContext(['อยู่ระยอง ไปเขาสก', 'ออกจากที่บ้าน'])).toEqual({ origin: '', destination: 'khao-sok' });
+    expect(transportContext(['อยู่ระยอง ไปเขาสก', 'อยากไปเที่ยวเชียงใหม่'])).toEqual({ origin: 'ระยอง', destination: 'province:เชียงใหม่' });
   });
 });

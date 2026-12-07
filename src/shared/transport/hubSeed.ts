@@ -1,10 +1,11 @@
 import type { HubGraph } from './hubGraph';
+import { extendNationwideGraph } from './nationwide';
 
 const label = (th: string, en: string) => ({ th, en });
 const thaiRoute = 'https://thairoute.com/en-us/timetable/rayongtour/Rayong-Tour';
 const phantip = 'https://www.phantiptravel.com/how-to-get-to-khao-sok-national-park';
 
-export const transportGraph: HubGraph = {
+const pilotGraph: HubGraph = {
   hubs: {
     rayong2: { name: label('บขส. ระยอง แห่งที่ 2', 'Rayong Bus Terminal 2'), kind: 'terminal' },
     ekkamai: { name: label('เอกมัย', 'Ekkamai Bus Terminal'), kind: 'terminal' },
@@ -47,3 +48,5 @@ export const transportGraph: HubGraph = {
     { from: 'urt', to: 'donsakSeatran', mode: 'van', phase: 'last-mile', source: { name: '12Go', url: 'https://12go.asia/en/van/surat-thani-airport/donsak' } },
   ],
 };
+
+export const transportGraph=extendNationwideGraph(pilotGraph);
