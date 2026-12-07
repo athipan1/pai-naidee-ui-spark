@@ -101,7 +101,7 @@ test('preview adapter fetches only the existing public catalogue and its stable 
  const result=await handler({body:{question:'วัดอรุณเปิดกี่โมง'}},{set:()=>{},json:value=>value});
  assert.equal(result.places[0].id,'curated-wat-arun');
  assert.equal(result.places[0].facts.openingHours.text,'09.00–16.00 น.');
- assert.ok(paths.length>=1&&paths.every(path=>path==='/api/places/curated-wat-arun'));
+ assert.deepEqual(paths,['/api/places/curated-wat-arun']);
 });
 
 test('planner keeps requested retrieval candidates without bypassing geography and validation',()=>{

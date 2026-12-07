@@ -148,13 +148,13 @@ async function answerKnowledge(question,{getSql,getPlaceById,retrieve=retrieveKn
  }
  const byId=new Map(candidates.map(item=>[item.id,item]));
  const selected=[...new Set([...ids,...candidates.map(item=>item.id)])].map(id=>byId.get(id)).filter(Boolean).slice(0,precise?3:4);
- const places=await Promise.all(selected.map(async ({id,name,nameLocal,province,category,summary,sourceUrl,verifiedAt})=>{
+ const places=await Promise.all(selected.map(async ({id,name,nameLocal,province,category,summary,sourceUrl,verifiedAt,publishedFacts})=>{
   // Use the existing public place resolver for published, reviewed, fresh facts.
   // Missing/expired evidence never falls back to descriptive text or model guesses.
-  const detail=precise?await getPlaceById(id):null;
+  const facts=precise?(publishedFacts??(await getPlaceById(id))?.placeFacts):null;
   return {id,name,nameLocal,province,category,summary:precise?'':summary,sourceUrl,verifiedAt,
-   facts:{openingHours:requested.hours?freshFact(detail?.placeFacts?.openingHours,now):null,
-    admissionFee:requested.fees?freshFact(detail?.placeFacts?.admissionFee,now):null}};
+   facts:{openingHours:requested.hours?freshFact(facts?.openingHours,now):null,
+    admissionFee:requested.fees?freshFact(facts?.admissionFee,now):null}};
  }));
  const unknown=precise&&places.some(p=>(requested.hours&&!p.facts.openingHours)||(requested.fees&&!p.facts.admissionFee));
  return {status:unknown?'partial':'grounded',requested,places,method};
