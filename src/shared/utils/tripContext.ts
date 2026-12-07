@@ -1,6 +1,6 @@
 import provinceNames from '../../../api/province-names.en.json';
 import { parseTripIntent, type TripIntent } from './tripIntent';
-import { transportContext } from '../transport/transportIntent';
+import { detectTransportDestination, transportContext } from '../transport/transportIntent';
 import { transportGraph } from '../transport/hubSeed';
 
 export type PlaceRef = { name: string; province: string | null };
@@ -86,7 +86,7 @@ export function extractLocalTurn(raw:string, previous:TripContext, provinces:str
   remaining=text.slice(0,originCue.index)+' '+from.slice(consumed);
  }
  const locations=mentions(remaining,provinces);
- const known=mapped.destination?transportGraph.destinations[mapped.destination]:undefined;
+ const known=mapped.destination&&!mapped.destination.startsWith('province:')?transportGraph.destinations[mapped.destination]:undefined;
  const knownInDestination=known && transportContext([remaining]).destination===mapped.destination ? known : undefined;
  const add=/แวะ|เพิ่ม|ต่อที่|แล้วไป|\balso\b|\badd\b/i.test(remaining);
  const remove=/เอา.{0,40}ออก|(?:ไม่แวะ|ไม่ไป)|\bremove\b/i.test(remaining);
@@ -143,8 +143,9 @@ export function allocateProvinceDays(destinations:string[],days:number,budget:nu
 }
 export function transportFromTrip(trip:TripContext) {
  const first=trip.destinations[0];
- const target=trip.waypoints.find(w=>w.province===first&&transportContext([w.name]).destination);
- return transportContext([trip.origin?'อยู่ '+trip.origin:'',target?.name??'']);
+ const target=trip.waypoints.find(w=>w.province===first&&detectTransportDestination(w.name)&&
+  !detectTransportDestination(w.name)?.startsWith('province:'));
+ return transportContext([trip.origin?'อยู่ '+trip.origin:'',target?.name??first??'']);
 }
 export function readTripPatch(value:unknown,provinces:string[]):TripPatch {
  if (!value||typeof value!=='object'||Array.isArray(value)) return {};
