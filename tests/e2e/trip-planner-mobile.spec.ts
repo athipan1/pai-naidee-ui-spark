@@ -210,7 +210,7 @@ test('hub graph compares coach and flight from the trip chat without skipping te
   const flight = inbound.getByRole('article', { name: 'เครื่องบิน + รถต่อ' });
   await ground.getByText('ดูรายละเอียด', { exact: true }).click();
   await expect(ground.getByText(/สถานีขนส่งสุราษฎร์ธานี → สำนักงานพันทิพย์/)).toBeVisible();
-  await expect(ground.getByText(/ต้องเปลี่ยนจุดขึ้นรถ/)).toBeVisible();
+  await expect(ground.getByText(/ต้องเปลี่ยนจุดขึ้นรถและจัดรถต่อเอง/)).toBeVisible();
   await flight.getByText('ดูรายละเอียด', { exact: true }).click();
   await expect(flight.getByText(/สุวรรณภูมิ \(BKK\) → สนามบินสุราษฎร์ธานี \(URT\)/)).toBeVisible();
   await expect(flight.getByRole('link', { name: /Vietjet/ })).toHaveAttribute('href', /vietjetair\.com/);
