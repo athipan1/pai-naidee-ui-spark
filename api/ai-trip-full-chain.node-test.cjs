@@ -8,7 +8,7 @@ const json=(data,status=200)=>({ok:status>=200&&status<300,status,headers:{get:(
 function fakePlaces(){
  return Array.from({length:6},(_,i)=>({id:'nature-'+(i+1),name:'Nature '+(i+1),nameLocal:'Nature '+(i+1),province:'เชียงใหม่',category:'Nature',tags:['Nature'],rating:5-i*.1,coordinates:{lat:18.80+i*.002,lng:98.90+i*.002}}));
 }
-async function invoke(modelOutput){
+async function invoke(modelOutput,personalization){
  let handler;
  registerAiTripRoutes({post:(path,_limiter,h)=>{assert.equal(path,'/api/ai/trip-plan');handler=h;}},{
   listPlaces:async()=>({attractions:fakePlaces()}),
@@ -22,12 +22,17 @@ async function invoke(modelOutput){
    assert.equal(payload.model,'nvidia/nemotron-3.5-lightning:free');
    assert.equal(payload.max_tokens,2400);
    assert.equal(payload.provider.allow_fallbacks,false);
+   if(personalization) {
+    const prompt=payload.messages.find(m=>m.role==='user').content;
+    assert.ok(!prompt.includes('private-visit-test-fixture'));
+    assert.ok(!Object.hasOwn(JSON.parse(prompt),'personalization'));
+   }
    return json({model:payload.model,choices:[{finish_reason:'stop',message:{content:modelOutput}}],usage:{prompt_tokens:100,completion_tokens:200,total_tokens:300,cost:0}});
   }
   if(String(url).includes('geoapify.com/v1/routing'))return json({features:[{properties:{distance:1200,time:600}}]});
   return json({});
  };
- const req={body:{message:'เที่ยวเชียงใหม่ 3 วัน งบ 10000 ชอบธรรมชาติ ไม่อยากขับรถไกล',province:'เชียงใหม่',days:3,people:1,budget:10000,transport:'car'},ip:'127.0.0.1',headers:{}};
+ const req={body:{message:'เที่ยวเชียงใหม่ 3 วัน งบ 10000 ชอบธรรมชาติ ไม่อยากขับรถไกล',province:'เชียงใหม่',days:3,people:1,budget:10000,transport:'car',...(personalization?{personalization}:{})},ip:'127.0.0.1',headers:{}};
  const res={statusCode:200,status(n){this.statusCode=n;return this;},json(v){this.body=v;return this;}};
  await handler(req,res);
  return {res,calls};
@@ -36,7 +41,7 @@ test('full backend integration: selected free model -> JSON -> places -> road ->
  process.env.OPENROUTER_API_KEY='stub-not-real';process.env.OPENROUTER_MODEL='nvidia/nemotron-3.5-lightning:free';process.env.AI_MAX_OUTPUT_TOKENS='2400';process.env.GEOAPIFY_API_KEY='stub-not-real';
  try {
   const output='Here is your itinerary:\n'+String.fromCharCode(96).repeat(3)+'json\n'+JSON.stringify({days:[1,2,3].map(day=>({day,placeIds:['nature-'+(day*2-1),'nature-'+day*2]}))})+'\n'+String.fromCharCode(96).repeat(3);
-  const {res,calls}=await invoke(output);
+  const {res,calls}=await invoke(output,{interests:['nature'],favorites:['nature-4'],visited:['private-visit-test-fixture']});
   assert.equal(res.statusCode,200,JSON.stringify(res.body));
   assert.equal(res.body.status,'complete');
   assert.equal(res.body.completeness.status,'complete');

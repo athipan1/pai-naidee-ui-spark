@@ -5,6 +5,7 @@ const { getActiveAiConfig } = require('./ai-model-settings.cjs');
 const { fetchOpenRouter, logProviderError } = require('./ai-upstream-diagnostics.cjs');
 const { googleTripEnabled, searchGoogleTripPlaces, mergeTripCandidates, createTripRoute, isGooglePlace } = require('./google-trip-places.cjs');
 const { addScheduleEvidence } = require('./trip-schedule-evidence.cjs');
+const { readRankingHints, preferenceScore } = require('./trip-personalization.cjs');
 const { reserveGoogleDailyQuota } = require('./google-daily-usage.cjs');
 
 function validCoord(p) {
@@ -117,7 +118,8 @@ function validateRequest(body) {
   if(typeof body.province!=='string'||body.province.length>80||!body.province.trim()) return null;
   const days=Number(body.days),people=Number(body.people),budget=Number(body.budget);
   if(!Number.isInteger(days)||days<1||days>5||!Number.isInteger(people)||people<1||people>10||!Number.isFinite(budget)||budget<500||budget>500000) return null;
-  return {message:body.message.trim(),province:body.province.trim(),days,people,budget,transport:body.transport==='public'?'public':'car',...(body.includeSchedule===true?{includeSchedule:true}:{})};
+  const personalization=readRankingHints(body.personalization);
+  return {message:body.message.trim(),province:body.province.trim(),days,people,budget,transport:body.transport==='public'?'public':'car',...(body.includeSchedule===true?{includeSchedule:true}:{}),...(personalization?{personalization}:{})};
 }
 
 function requestPreferences(message) {
@@ -200,11 +202,12 @@ function evaluateTripCompleteness(days,requestedDays,lookup) {
 }
 function selectTripCandidates(places,input,preferences,knowledge=new Map()) {
   const seen=new Set();
+  const scores=new Map();
   const valid=(places||[]).filter(p=>{
     const id=String(p?.id??'');
     if(!id||seen.has(id)||!validCoord(p)||String(p.province).toLocaleLowerCase()!==input.province.toLocaleLowerCase()||!matchesStyle(p,preferences))return false;
-    seen.add(id);return true;
-  }).sort((a,b)=>Number(knowledge.has(String(b.id)))-Number(knowledge.has(String(a.id)))||(Number(b.rating)||0)-(Number(a.rating)||0));
+    seen.add(id);scores.set(id,preferenceScore(p,input.personalization));return true;
+  }).sort((a,b)=>(scores.get(String(b.id))??0)-(scores.get(String(a.id))??0)||Number(knowledge.has(String(b.id)))-Number(knowledge.has(String(a.id)))||(Number(b.rating)||0)-(Number(a.rating)||0));
   // Prefer coverage across nearby geographic clusters, not only globally top-rated places.
   const groups=new Map();
   for(const p of valid){
