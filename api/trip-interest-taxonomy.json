@@ -1,0 +1,7 @@
+{
+  "nature": {"th":"ธรรมชาติ","en":"Nature","terms":["nature","mountain","waterfall","national park","hiking","forest","lake","ธรรมชาติ","อุทยาน","ภูเขา","น้ำตก","เดินป่า","ป่า","ทะเลสาบ"]},
+  "culture": {"th":"วัดและวัฒนธรรม","en":"Culture and temples","terms":["culture","museum","temple","heritage","historic","ศาลเจ้า","วัด","วัฒนธรรม","พิพิธภัณฑ์","ประวัติศาสตร์","โบราณ"]},
+  "beach": {"th":"ทะเลและเกาะ","en":"Beaches and islands","terms":["beach","island","snorkel","marine","ทะเล","ชายหาด","ดำน้ำ","เกาะ"]},
+  "food": {"th":"คาเฟ่และตลาด","en":"Cafés and markets","terms":["cafe","café","market","food","restaurant","คาเฟ่","ตลาด","อาหาร","ร้านกาแฟ"]},
+  "viewpoint": {"th":"จุดชมวิว","en":"Viewpoints","terms":["viewpoint","lookout","จุดชมวิว","ชมพระอาทิตย์"]}
+}

@@ -419,3 +419,49 @@ test('time schedule reorders visits and updates weekday closures without guessin
   await expect(schedule.locator('ol').getByText('วัดพระธาตุดอยสุเทพ')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
+
+test('preferences are opt-in, reusable on this browser, and never sent after deletion', async ({page}) => {
+  const key='painaidee.trip-preferences.v1';
+  const requests:Array<Record<string,unknown>>=[];
+  await page.route('**/api/ai/trip-plan', route=>{
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({json:chiangMaiPlan});
+  });
+  const ask=async(text:string)=>{
+    const results=page.getByText('จัดแผนครบตามจำนวนวันที่ขอ',{exact:false});
+    const prior=await results.count();
+    await page.getByRole('textbox',{name:'ข้อความถึง PaiNaiDee AI'}).fill(text);
+    await page.getByRole('button',{name:'ส่งข้อความ'}).click();
+    await expect(results).toHaveCount(prior+1);
+  };
+  await page.goto('/trip-planner');
+  expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBeNull();
+  await ask('อยากเที่ยวเชียงใหม่ 3 วัน งบ 6000 บาท');
+  expect(requests[0]).not.toHaveProperty('personalization');
+  await page.getByText('ความชอบของฉัน',{exact:false}).click();
+  await page.getByRole('button',{name:'ยินยอมและเปิดใช้'}).click();
+  await page.getByRole('button',{name:'วัดและวัฒนธรรม'}).click();
+  await page.getByLabel('งบที่ชอบ (บาท/คน/วัน)').fill('1250');
+  await page.getByRole('button',{name:'บันทึกงบ',exact:true}).click();
+  await page.getByLabel('เดินทางที่ชอบ').selectOption('public');
+  await page.getByText('บันทึกสถานที่โปรดหรือเคยไป',{exact:true}).click();
+  await page.getByRole('button',{name:'สถานที่โปรด: วัดพระธาตุดอยสุเทพ'}).click();
+  await page.getByRole('button',{name:'เคยไปแล้ว: ดอยปุย'}).click();
+  await page.reload();
+  await page.getByText('ความชอบของฉัน',{exact:false}).click();
+  await expect(page.getByLabel('งบที่ชอบ (บาท/คน/วัน)')).toHaveValue('1250');
+  await expect(page.getByLabel('เดินทางที่ชอบ')).toHaveValue('public');
+  await page.getByRole('button',{name:'ใช้งบกับทริปนี้'}).click();
+  await page.getByRole('button',{name:'ใช้กับทริปนี้',exact:true}).click();
+  await ask('อยากเที่ยวเชียงใหม่ 3 วัน 2 คน');
+  expect(requests[1]).toMatchObject({budget:7500,transport:'public',
+    personalization:{interests:['culture'],favorites:['doi-suthep'],visited:['doi-pui']}});
+  await ask('เปลี่ยนงบเป็น 6000 บาท ขับรถเอง');
+  expect(requests[2]).toMatchObject({budget:6000,transport:'car'});
+  await page.getByRole('button',{name:'ปิดและล้างความชอบ'}).click();
+  await page.getByRole('button',{name:'ยืนยันล้างและปิด'}).click();
+  expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBeNull();
+  await ask('ช่วยจัดทริปเที่ยวเชียงใหม่ 3 วัน งบ 6000 บาท');
+  expect(requests[3]).not.toHaveProperty('personalization');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+});
