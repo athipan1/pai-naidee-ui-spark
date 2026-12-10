@@ -99,7 +99,7 @@ test('complete Chiang Mai prompt renders three-day itinerary and expandable map 
   expect(browserErrors).toEqual([]);
 
   await page.getByRole('tab', { name: 'วันที่ 2' }).click();
-  await expect(page.getByText('ดอยอินทนนท์').first()).toBeVisible();
+  await expect(page.getByRole('region',{name:'ไทม์ไลน์ทริปและแผนที่'}).getByText('ดอยอินทนนท์').first()).toBeVisible();
   expect(browserErrors).toEqual([]);
   await mapToggle.click();
   await expect(mapToggle).toHaveAttribute('aria-expanded', 'false');
@@ -383,4 +383,39 @@ test('place knowledge renders dated evidence and refuses to invent missing fees'
  await expect(panel.getByText('ยังไม่มีข้อมูลล่าสุดที่ยืนยันได้')).toBeVisible();
  await expect(page.getByRole('textbox',{name:'ข้อความถึง PaiNaiDee AI'})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+});
+
+test('time schedule reorders visits and updates weekday closures without guessing travel', async ({page}, testInfo) => {
+  await page.clock.setFixedTime(new Date('2026-12-07T12:00:00+07:00'));
+  const opening = (value: string) => ({status:'sourced',value,checkedAt:'2026-12-05T08:00:00+07:00'});
+  const [morning, afternoon] = chiangMaiPlan.days[0].stops;
+  const third = chiangMaiPlan.days[2].stops[0];
+  await page.route('**/api/ai/trip-plan', route => {
+    expect(route.request().postDataJSON()).toMatchObject({includeSchedule:true});
+    return route.fulfill({json:{
+      ...chiangMaiPlan,
+      completeness:{status:'partial',requestedDays:1,plannedDays:1},
+      days:[{day:1,stops:[
+        {...afternoon,openingHours:opening('13:00-17:00'),category:'viewpoint'},
+        {...morning,openingHours:opening('Mo-Fr 09:00-11:00; Sa-Su off')},third,
+      ],legs:[{from:afternoon.id,to:morning.id,road:{status:'verified_route',durationMinutes:35}}],
+      scheduleLegs:[{from:morning.id,to:afternoon.id,road:{status:'verified_route',durationMinutes:20}}]}],
+    }});
+  });
+  await page.goto('/trip-planner');
+  await page.getByRole('textbox',{name:'ข้อความถึง PaiNaiDee AI'}).fill('อยากเที่ยวเชียงใหม่ 1 วัน งบ 4000 บาท');
+  await page.getByRole('button',{name:'ส่งข้อความ'}).click();
+  const schedule = page.getByRole('region',{name:'ตารางเวลาเที่ยว'});
+  await schedule.getByLabel('วันเริ่มเที่ยว (ไม่บังคับ)').fill('2026-12-07');
+  const rows = schedule.locator('ol li');
+  await expect(rows.first()).toContainText('09:00–10:00');
+  await expect(rows.first()).toContainText('วัดพระธาตุดอยสุเทพ');
+  await expect(rows.filter({hasText:'พักกลางวัน'})).toContainText('12:30–13:15');
+  await expect(rows.filter({hasText:'เผื่อ 10 นาที'})).toContainText('20 นาที');
+  await expect(schedule.getByText(/แม่กำปอง.*ยังไม่ทราบเวลาเดินทาง/)).toBeVisible();
+  await schedule.screenshot({path:testInfo.outputPath('phase5-schedule.png')});
+  await schedule.getByLabel('วันเริ่มเที่ยว (ไม่บังคับ)').fill('2026-12-12');
+  await expect(schedule.getByText(/วัดพระธาตุดอยสุเทพ.*ปิดตามข้อมูลของวันที่เลือก/)).toBeVisible();
+  await expect(schedule.locator('ol').getByText('วัดพระธาตุดอยสุเทพ')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
