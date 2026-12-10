@@ -1,11 +1,12 @@
 import { ExternalLink } from 'lucide-react';
 import type { RouteChoice } from '@/shared/transport/routeBudget';
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { estimateFuelCost, fetchFuelReference } from '@/shared/utils/fuelReference';
 
 import { activeFare, findOrigin, journeyFare, planJourneys, type Label, type Mode } from '@/shared/transport/hubGraph';
 import { transportGraph } from '@/shared/transport/hubSeed';
+import { nationwideProvinces } from '@/shared/transport/nationwide';
 
 const RAYONG_TO_KHAO_SOK_CAR_KM = 880;
 const DEFAULT_KM_PER_LITRE = { car: 14, motorcycle: 35 } as const;
@@ -20,18 +21,18 @@ const modeLabel: Record<Mode, Label> = {
   ferry: { th: 'เรือ', en: 'Ferry' },
 };
 
-export default function TripTransportCosts({ th, destinationId, suggestedOrigin = '', selectedRouteId, onSelectRoute, onOriginChange }: {
+export default function TripTransportCosts({ th, destinationId, suggestedOrigin = '', selectedRouteId, onSelectRoute, onOriginChange, defaultTransit=false, fixedOrigin=false }: {
   th: boolean; destinationId: string; suggestedOrigin?: string;
-  selectedRouteId?: string; onSelectRoute?: (choice: RouteChoice) => void; onOriginChange?: () => void;
+  defaultTransit?: boolean; fixedOrigin?: boolean; selectedRouteId?: string; onSelectRoute?: (choice: RouteChoice) => void; onOriginChange?: () => void;
 }) {
   const id = useId();
-  const [mode, setMode] = useState<'transit' | 'self'>();
+  const [mode, setMode] = useState<'transit' | 'self'>(defaultTransit?'transit':undefined);
   const [vehicle, setVehicle] = useState<'car' | 'motorcycle'>();
   const [originOverride, setOrigin] = useState<string>();
   const origin = originOverride ?? suggestedOrigin;
   const originId = findOrigin(transportGraph, origin);
   const destination = Object.hasOwn(transportGraph.destinations, destinationId) ? transportGraph.destinations[destinationId] : undefined;
-  const journeys = mode === 'transit' && originId ? planJourneys(transportGraph, originId, destinationId) : [];
+  const journeys=useMemo(()=>mode==='transit'&&originId?planJourneys(transportGraph,originId,destinationId):[],[mode,originId,destinationId]);
   const [distance, setDistance] = useState('');
   const quote = useQuery({
     queryKey: ['eppo', 'retail-fuel', 'ptt'],
@@ -73,21 +74,26 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
       <button type="button" className={choice} aria-pressed={mode === 'self'} onClick={() => setMode('self')}>{l('เดินทางเอง', 'Drive yourself')}</button>
     </div>
     {mode === 'transit' && <div className="space-y-3">
-      <label className="block">{l('จังหวัดต้นทาง', 'Origin')}
-        <input className={input} value={origin} maxLength={80} placeholder={l('เช่น ระยอง', 'e.g. Rayong')} onChange={e => { setOrigin(e.target.value); onOriginChange?.(); }} />
-      </label>
+      {!fixedOrigin&&<label className="block">{l('จังหวัดต้นทาง', 'Origin')}
+        <input className={input} list={id+'-provinces'} value={origin} maxLength={80} placeholder={l('เช่น ระยอง', 'e.g. Rayong')} onChange={e => { setOrigin(e.target.value); onOriginChange?.(); }} />
+        <datalist id={id+'-provinces'}>{nationwideProvinces.map(p=><option key={p.id} value={p.name[locale]}/>)}</datalist>
+      </label>}
       {journeys.length > 0 ? <>
         <div className="grid min-w-0 items-start gap-3 md:grid-cols-2">
           {journeys.map(journey => {
             const fareTotal = journeyFare(journey, now);
             const hasFeeder = journey.kind === 'coach-ticket' && journey.legs.length > 1;
+            const separate = journey.legs.filter(leg => leg.phase === 'trunk').length>1;
+            const ferry = journey.legs.some(leg=>leg.mode==='ferry');
             const routeTitle = journey.kind === 'coach-ticket' ? l(`รถทัวร์ตั๋วเดียวถึง${destination.name.th}`, `Through coach ticket to ${destination.name.en}`)
-              : journey.kind === 'flight' ? l('เครื่องบิน + รถต่อ', 'Flight + ground transfer')
+              : journey.kind === 'flight' ? ferry?l('เครื่องบิน + เรือ','Flight + ferry'):journey.legs.length>1?l('เครื่องบิน + รถต่อ', 'Flight + ground transfer'):l('เครื่องบิน','Flight')
+              : journey.kind === 'train' ? ferry?l('รถไฟ + เรือ','Train + ferry'):journey.legs.some(leg=>leg.mode!=='train')?l('รถไฟ + รถต่อ','Rail + onward transport'):l('รถไฟ','Train')
+              : journey.kind === 'ferry' ? l('เรือเฟอร์รี่','Ferry')
               : journey.legs.some(leg => leg.phase === 'trunk' && leg.mode === 'bus')
-                ? l('รถทัวร์ + รถต่อ', 'Coach + onward transport') : l('รถโดยสาร', 'Ground transport');
+                ? journey.legs.length>1?l('รถทัวร์ + รถต่อ', 'Coach + onward transport'):l('รถทัวร์','Coach') : l('รถโดยสาร', 'Ground transport');
             const shortRoute = journey.kind === 'coach-ticket'
               ? l('เปลี่ยนรถที่สถานีเดิมในตั๋วเดียว', 'Change coaches at the same terminal on one ticket')
-              : journey.kind === 'flight' ? l('ลงเครื่องแล้วต่อรถ', 'Continue by road after landing')
+              : journey.kind === 'flight' ? (ferry?l('ลงเครื่องแล้วต่อเรือ','Continue by ferry after landing'):journey.legs.length>1?l('ลงเครื่องแล้วต่อรถ', 'Continue by road after landing'):l('บินตรงถึงสนามบินปลายทาง','Direct flight to the destination airport'))
               : journey.legs.some(leg => leg.mode === 'transfer')
                 ? l('ต้องเปลี่ยนจุดขึ้นรถ', 'Change boarding points')
                 : journey.legs.length === 1 ? l('ไม่ต้องต่อรถ', 'No transfers') : l('ต่อรถตามเส้นทาง', 'Continue by connecting transport');
@@ -95,11 +101,11 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
             return <article key={routeId} aria-label={routeTitle} className="min-w-0 space-y-1 rounded-xl border px-3 pt-3">
               <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
                 <h3 className="text-base font-semibold">{routeTitle}</h3>
-                {(fareTotal === null || hasFeeder) && <div className="flex min-w-0 flex-wrap gap-1.5">
+                {(fareTotal === null || hasFeeder || separate) && <div className="flex min-w-0 flex-wrap gap-1.5">
                   {fareTotal === null && <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
                     {l('เช็กราคาบางช่วง', 'Check some fares')}
                   </span>}
-                  {hasFeeder && <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-800 dark:bg-slate-800 dark:text-slate-100">
+                  {(hasFeeder||separate) && <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-800 dark:bg-slate-800 dark:text-slate-100">
                     {l('จองแยก 2 ช่วง', '2 separate bookings')}
                   </span>}
                 </div>}
@@ -115,6 +121,7 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
                   <span aria-hidden="true" className="group-open:rotate-180">⌄</span>
                 </summary>
                 <div className="space-y-2 border-t pb-3 pt-2">
+                  {separate&&<p className="text-xs text-muted-foreground">{l('แต่ละช่วงอาจต้องจองแยกกัน เช็กเวลาถึงและเผื่อเวลาต่อรถเอง','Legs may require separate bookings. Check arrival times and allow time to connect.')}</p>}
                   {hasFeeder && <p className="text-xs text-muted-foreground">{l(
                     'รถช่วงแรกไปจุดขึ้นรถทัวร์ต้องจองแยกและเผื่อเวลาต่อรถเอง',
                     'Book the feeder to the coach terminal separately and allow time to connect.',
@@ -135,6 +142,8 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
                           `Change coaches at ${transportGraph.hubs[leg.through.via].name.en} without changing terminals`,
                         )}</p>}
                         {fare !== null && <p>{l(`ราว ${n(fare)} บาท/คน`, `About ${n(fare)} THB per person`)}</p>}
+                        {!!leg.serviceIds?.length&&<p className="text-xs text-muted-foreground">{l('ตัวอย่างขบวนที่จอดทั้งสองสถานี:','Example trains stopping at both stations:')} {leg.serviceIds.join(', ')}</p>}
+                        {leg.evidence&&<a href={leg.evidence} target="_blank" rel="noopener noreferrer" className="block text-xs underline">{l('ดูข้อมูลเส้นทางจากผู้ให้บริการ','View operator route information')}</a>}
                         {leg.source && <a className="inline-flex min-h-11 items-center gap-1 text-xs text-muted-foreground underline hover:text-foreground" href={leg.source.url} target="_blank" rel="noopener noreferrer"
                           aria-label={`${l('เช็กรอบและราคา', 'Check times and fares')} ${leg.source.name}: ${route}`}>
                           {l('เช็กรอบและราคา', 'Check times and fares')} · {leg.source.name}<ExternalLink className="size-3 shrink-0" aria-hidden="true" />
@@ -146,7 +155,7 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
                       </li>;
                     })}
                   </ol>
-                  {journey.kind === 'flight' && <p className="text-xs text-muted-foreground">{l(
+                  {journey.kind === 'flight' && journey.legs.length>1 && <p className="text-xs text-muted-foreground">{l(
                     'เผื่อเวลาเช็กอิน รับกระเป๋า และรอรถต่อ แต่ละช่วงจองแยกกัน',
                     'Allow time for check-in, baggage and onward transport. Book each leg separately.',
                   )}</p>}
@@ -163,13 +172,17 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
           })}
         </div>
         <p className="text-xs text-muted-foreground">{l(
-          'เป็นแนวทางการเดินทาง ไม่ใช่ตารางที่ยืนยันว่าต่อทัน ให้เช็กรอบ จุดขึ้นลง และราคาจริงตามวันกับผู้ขาย',
-          'These are route suggestions, not confirmed connections. Check departure times, stops and actual fares for your date.',
+          'แผนนี้ถึงจุดขึ้นลงที่แสดง ไม่รวมการเดินทางจากที่พักหรือไปถึงสถานที่จริง ให้เช็กรอบ จุดขึ้นลง และราคาตามวันกับผู้ให้บริการ',
+          'These routes cover the listed hubs, not door-to-door travel. Check times, boarding points and fares for your date.',
         )}</p>
-      </> : origin.trim() && <p role="status">{l(
-        `ยังไม่มีข้อมูลจุดต่อรถครบสำหรับต้นทางนี้ ลอง ${Object.values(transportGraph.origins).map(place => place.name.th).join(' / ')}`,
-        `No complete route is available for this origin. Try ${Object.values(transportGraph.origins).map(place => place.name.en).join(' / ')}.`,
-      )}</p>}
+      </> : origin.trim() && <div className="space-y-2 rounded-xl border border-dashed p-3">
+       <p role="status">{l('ยังไม่มีข้อมูลจุดต่อรถครบสำหรับต้นทางและปลายทางนี้','We don’t have a complete route for these places yet.')}</p>
+       <p className="text-xs text-muted-foreground">{l('ลองเช็กรอบตรงกับผู้ให้บริการ ระบบยังไม่ยืนยันว่ามีรถในเส้นนี้','Check directly with the operators. A service on this route is not confirmed.')}</p>
+       <div className="flex flex-wrap gap-3 text-xs">
+        <a href="https://tstweb.transport.co.th/Home" target="_blank" rel="noopener noreferrer" className="underline">{l('ค้นรถทัวร์ บขส.','Search BKS coaches')}</a>
+        <a href="https://dticket.railway.co.th/" target="_blank" rel="noopener noreferrer" className="underline">{l('ค้นรถไฟ รฟท.','Search SRT trains')}</a>
+       </div>
+      </div>}
     </div>}
     {mode === 'self' && <>
       <div className="flex flex-wrap gap-2" role="group" aria-label={l('ยานพาหนะ', 'Vehicle')}>

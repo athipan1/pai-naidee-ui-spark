@@ -15,6 +15,7 @@ import type { ScheduleDay, ScheduleLeg, ScheduleStop } from '@/shared/utils/itin
 import TripKnowledgePanel, { TripCatalogueReferences } from './TripKnowledgePanel';
 import { transportGraph } from '@/shared/transport/hubSeed';
 import TripTransportCosts from './TripTransportCosts';
+import NationwideTransportPicker from './NationwideTransportPicker';
 import TripRouteBudget from './TripRouteBudget';
 import { makeRouteLedger, type RouteChoice, type RouteLedger } from '@/shared/transport/routeBudget';
 import type { TripStop } from '@/shared/utils/tripPlanner';
@@ -294,6 +295,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
   <main className="min-h-0 min-w-0 w-full flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-4 sm:px-6" aria-label={th?'บทสนทนาวางแผนเที่ยว':'Trip planning conversation'}>
    <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-4">
     <TripKnowledgePanel th={th}/>
+    <NationwideTransportPicker th={th} onPlan={text=>{setDraft(text);composer.current?.focus();}}/>
     {referenceId&&<div className="rounded-2xl border bg-card p-4 text-sm">{reference.isLoading?(th?'กำลังโหลดสถานที่อ้างอิง...':'Loading destination context...'):reference.data?<><p className="font-semibold">{th?'สถานที่ที่สนใจ':'Destination context'}</p><Link className="mt-1 inline-block underline" to={`/attraction/${encodeURIComponent(reference.data.id)}`}>{th?reference.data.nameLocal||reference.data.name:reference.data.name}</Link><p className="mt-2 text-xs text-muted-foreground">{th?'ใช้เป็นบริบทในการถาม ยังไม่รับประกันว่าสถานที่จะถูกเพิ่มลงแผน':'Used as planning context. Inclusion in the generated itinerary is not guaranteed.'}</p></>:(th?'โหลดสถานที่อ้างอิงไม่ได้ คุณยังเริ่มวางแผนได้ตามปกติ':'Destination context unavailable. You can still plan a trip.')}</div>}
     {openSaved&&<section aria-label={th?'แผนที่บันทึก':'Saved trips'} className="space-y-2 rounded-2xl border bg-card p-3 text-sm">
      <p className="text-muted-foreground">{th?'บันทึกเงื่อนไขและแผนจากคลังไปไหนดีในเบราว์เซอร์นี้ ไม่เก็บแชตหรือสถานที่จาก Google Maps':'Trip details and PaiNaiDee itinerary stops stay in this browser. Chat and Google Maps places are not saved.'}</p>
@@ -331,7 +333,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
     {selectedRoute && transport.destination && <TripRouteBudget key={selectedRoute.choice.id}
       th={th} choice={selectedRoute.choice} ledger={selectedRoute.ledger}
       initialBudget={selectedRoute.initialBudget} initialOutbound={selectedRoute.initialOutbound}
-      arrival={transportGraph.destinations[transport.destination].province==='สุราษฎร์ธานี'
+      arrival={['khao-sok','donsak-seatran'].includes(transport.destination)
         ? (th?'สุราษฎร์ฯ':'Surat Thani') : transportGraph.destinations[transport.destination].name[th?'th':'en']}
       onSave={ledger=>setSelectedRoute(current=>current?{...current,ledger}:null)}
       onEdit={()=>setSelectedRoute(current=>current?{...current,ledger:null}:null)}
