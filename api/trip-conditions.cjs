@@ -96,7 +96,7 @@ function createWeatherReader(fetchFn = fetch, now = Date.now) {
         url.search = new URLSearchParams({ lat: String(lat), lon: String(lon) }).toString();
         const headers = { 'User-Agent': UA, Accept: 'application/json' };
         if (entry?.modified) headers['If-Modified-Since'] = entry.modified;
-        const response = await fetchFn(url, { headers, signal: AbortSignal.timeout(3500), redirect: 'error' });
+        const response = await fetchFn(url, { headers, signal: AbortSignal.timeout(10_000), redirect: 'error' });
         const expires = Date.parse(response.headers.get('expires'));
         const t = now();
         const until = Math.max(t + 20 * 60_000, Number.isFinite(expires) ? expires : 0);

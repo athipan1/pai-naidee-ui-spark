@@ -600,6 +600,7 @@ test('Seatran seller handoff is direct and does not show or call disabled fare c
 });
 
 test('Phase 8A checks weather and a partial closure without modifying the plan', async ({ page }) => {
+ await page.route('**/api/places/facets', route => route.fulfill({json:{provinces:['กาญจนบุรี','สุราษฎร์ธานี'],categories:['Nature']}}));
  const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0,10);
  let checks = 0;
  await page.route('**/api/travel/conditions?**', route => {
@@ -632,7 +633,8 @@ test('Phase 8A checks weather and a partial closure without modifying the plan',
  await expect(card.getByRole('link',{name:'ดูประกาศเตือนภัยกรมอุตุฯ'})).toHaveAttribute('href','https://www.tmd.go.th/warning-and-events/warning-storm');
  await card.getByRole('button',{name:'เช็กอากาศและสถานะ'}).click();
  await expect(card.getByText('ยังเช็กไม่ได้ตอนนี้ แผนเที่ยวเดิมไม่เปลี่ยน')).toBeVisible();
- await expect(trip).toHaveText(unchanged.replace(/\s+/g,' ').trim());
+ await expect(card.getByText(/24–30 °C/)).toHaveCount(0);
+ expect(await trip.innerText()).toBe(unchanged);
  expect(checks).toBe(2);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
 });
