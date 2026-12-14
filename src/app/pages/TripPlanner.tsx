@@ -428,7 +428,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
      {message.role==='user'&&<span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted"><UserRound className="h-4 w-4"/></span>}
     </div>)}
     {transport.destination && <TripTransportCosts key={`${transport.destination}:${transport.origin}`} th={th}
-      destinationId={transport.destination} suggestedOrigin={transport.origin} tripTravelers={details.people}
+      destinationId={transport.destination} suggestedOrigin={transport.origin}
       selectedRouteId={selectedRoute?.choice.id} onSelectRoute={selectRoute} onOriginChange={() => setSelectedRoute(null)} />}
     {selectedRoute && <TripRouteBudget key={selectedRoute.choice.id+':'+details.people}
       th={th} choice={selectedRoute.choice} ledger={selectedRoute.ledger}

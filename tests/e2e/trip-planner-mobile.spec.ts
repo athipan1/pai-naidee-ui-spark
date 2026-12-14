@@ -559,23 +559,18 @@ test('preferences are opt-in, reusable on this browser, and never sent after del
 });
 
 
-test('Seatran seller pilot checks exact dated party fare without changing the selected route', async ({ page }) => {
+test('Seatran seller handoff is direct and does not show or call disabled fare checking', async ({ page, context }) => {
   const direct = 'https://12go.asia/en/bus/phantip-travel-surat-thani/seatran-donsak-pier';
-  const affiliate = direct + '?fixture-only=route-pilot';
-  const date = new Date(Date.now() + 7 * 60 * 60_000 + 2 * 86_400_000).toISOString().slice(0, 10);
-  const requests: unknown[] = [];
+  let fareRequests = 0;
+  let sellerRequests = 0;
+  // Verify actual navigation without sending traffic to the third-party seller in CI.
+  await context.route(direct, route => {
+    sellerRequests++;
+    return route.fulfill({ contentType: 'text/html', body: '<h1>Seatran seller fixture</h1>' });
+  });
   await page.route('**/api/travel/fare-check', route => {
-    const body = route.request().postDataJSON();
-    requests.push(body);
-    if (body.travelers === 2) return route.fulfill({ json: {
-      status: 'unavailable', reason: 'not_connected', seller: '12Go', booking: { url: direct, affiliate: false },
-    } });
-    const now = Date.now();
-    return route.fulfill({ json: {
-      ...body, status: 'quoted', seller: '12Go', totalSatang: 45000, currency: 'THB',
-      checkedAt: new Date(now - 1000).toISOString(), expiresAt: new Date(now + 60_000).toISOString(),
-      booking: { url: affiliate, affiliate: true },
-    } });
+    fareRequests++;
+    return route.abort();
   });
   await page.goto('/trip-planner');
   const chat = page.getByRole('textbox', { name: 'ข้อความถึง PaiNaiDee AI' });
@@ -586,31 +581,20 @@ test('Seatran seller pilot checks exact dated party fare without changing the se
   const ground = section.getByRole('article', { name: 'รถทัวร์ + รถต่อ' });
   await ground.getByRole('button', { name: 'เลือกเส้นทางนี้', exact: true }).click();
   await ground.getByText('ดูรายละเอียด', { exact: true }).click();
-  const link = ground.getByRole('link', { name: 'ไปเว็บจองของ 12Go' });
+  const link = ground.getByRole('link', { name: /เช็กรอบและราคา 12Go/ });
   await expect(link).toHaveAttribute('href', direct);
   await expect(link).toHaveAttribute('target', '_blank');
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(ground.getByLabel('วันเดินทาง')).toHaveCount(0);
+  await expect(ground.getByLabel('ผู้โดยสาร')).toHaveCount(0);
+  await expect(ground.getByRole('button', { name: 'เช็กราคา', exact: true })).toHaveCount(0);
   await expect(ground.getByText(/ค่าคอมมิชชัน/)).toHaveCount(0);
-  const day = ground.getByLabel('วันเดินทาง');
-  await day.fill(date);
-  const travelers = ground.getByLabel('ผู้โดยสาร');
-  await expect(travelers).toHaveValue('2');
-  const check = ground.getByRole('button', { name: 'เช็กราคา', exact: true });
-  await check.click();
-  await expect(ground.getByRole('status')).toContainText('ยังยืนยันราคาไม่ได้');
+  const [seller] = await Promise.all([context.waitForEvent('page'), link.click()]);
+  await expect(seller.getByRole('heading', { name: 'Seatran seller fixture' })).toBeVisible();
+  await expect(seller).toHaveURL(direct);
+  await seller.close();
   await expect(ground.getByRole('button', { name: 'เลือกเส้นทางนี้แล้ว' })).toHaveAttribute('aria-pressed', 'true');
-  await travelers.selectOption('3');
-  await check.click();
-  await expect(ground.getByRole('status')).toContainText('฿450 รวม 3 คน');
-  await expect(link).toHaveAttribute('href', affiliate);
-  await expect(link).toHaveAttribute('rel', 'noopener noreferrer sponsored');
-  await expect(ground.getByText(/ค่าคอมมิชชัน/)).toBeVisible();
-  await expect(ground.getByRole('button', { name: 'เลือกเส้นทางนี้แล้ว' })).toHaveAttribute('aria-pressed', 'true');
-  await travelers.selectOption('2');
-  await expect(ground.getByRole('status')).not.toContainText('฿450');
-  await expect(link).toHaveAttribute('href', direct);
-  expect(requests).toEqual([
-    { routeId: 'surat-town-seatran', date, travelers: 2 },
-    { routeId: 'surat-town-seatran', date, travelers: 3 },
-  ]);
+  expect(fareRequests).toBe(0);
+  expect(sellerRequests).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
