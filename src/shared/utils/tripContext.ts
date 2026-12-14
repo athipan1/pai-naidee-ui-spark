@@ -119,8 +119,8 @@ export function toTripIntent(trip:TripContext,th:boolean):TripIntent {
  const totalBudget=budget===null?null:budget*(budgetUnit==='person_day'?Math.max(days,1)*Math.max(people,1):1);
  const issues:string[]=[];
  if(people<1||people>10) issues.push(th?'จำนวนผู้เดินทางต้องอยู่ระหว่าง 1–10 คน':'Choose between 1 and 10 travelers.');
- if(totalBudget!==null && (totalBudget<500*Math.max(days,1)*people||totalBudget>500000))
-  issues.push(th?'งบรวมต้องไม่น้อยกว่า 500 บาทต่อคนต่อวัน และไม่เกิน 500,000 บาท':'Budget must be at least ฿500 per person per day and no more than ฿500,000.');
+ if(totalBudget!==null && (totalBudget<0||totalBudget>500000))
+  issues.push(th?'งบรวมต้องอยู่ระหว่าง 0 ถึง 500,000 บาท':'The budget must be between ฿0 and ฿500,000.');
  if(destinations.length>days&&days>0) issues.push(th?'ขออย่างน้อยจังหวัดละ 1 วัน หรือระบุจังหวัดที่อยากตัดออกครับ':'Allow at least one day per province, or remove a province.');
  return {province:destinations[0]??'',days,people,totalBudget,style,transport,avoidLongDrives,maxLegKm:avoidLongDrives?30:100,issues};
 }

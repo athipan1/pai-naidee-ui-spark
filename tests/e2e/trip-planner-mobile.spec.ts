@@ -420,6 +420,83 @@ test('time schedule reorders visits and updates weekday closures without guessin
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
 
+test('expense ledger deducts selected route, shows sourced charges, and replans for free admission when over budget',async({page})=>{
+ const calls:Array<{budget:number;budgetPreference?:string}>=[];
+ const paid={id:'khao-entry',name:'Khao Sok Entrance',nameLocal:'ทางเข้าเขาสก',province:'สุราษฎร์ธานี',coordinates:{lat:8.91,lng:98.53}};
+ const free={...paid,id:'local-free',name:'Free nature walk',nameLocal:'จุดเดินเล่นเข้าฟรี'};
+ await page.route('**/api/ai/trip-plan',route=>{
+  const request=route.request().postDataJSON();
+  calls.push(request);
+  const isFree=request.budgetPreference==='free_admission';
+  const place=isFree?free:paid;
+  return route.fulfill({json:{
+   province:'สุราษฎร์ธานี',provider:'ai',completeness:{status:'partial',requestedDays:1,plannedDays:1},
+   days:[{day:1,stops:[place]}],
+   budget:{method:'itemized',estimatedTotal:null,admissions:[
+    {id:place.id,name:place.nameLocal,amount:isFree?0:200,sourceUrl:'https://park.example.test/admission',checkedAt:'2026-12-06'},
+   ],freeAlternatives:[{id:free.id,name:free.nameLocal,sourceUrl:'https://park.example.test/free',checkedAt:'2026-12-06'}]},
+  }});
+ });
+ await page.goto('/trip-planner');
+ const text=page.getByRole('textbox',{name:'ข้อความถึง PaiNaiDee AI'});
+ const send=page.getByRole('button',{name:'ส่งข้อความ'});
+ await text.fill('อยู่ระยอง อยากไปเที่ยวเขาสก งบ 2,000 บาท');
+ await send.click();
+ await page.getByRole('button',{name:'รถสาธารณะ',exact:true}).click();
+ await page.getByRole('article',{name:'รถทัวร์ตั๋วเดียวถึงเขาสก'}).getByRole('button',{name:'เลือกเส้นทางนี้',exact:true}).click();
+ const ride=page.getByRole('region',{name:'งบหลังเลือกเส้นทาง'});
+ await ride.getByLabel('ค่าเดินทางขาไปรวมทุกคน (บาท)').fill('1200');
+ await ride.getByRole('button',{name:'บันทึกแล้วคำนวณงบ'}).click();
+ await expect(ride.getByText('งบคงเหลือ: 800 บาท')).toBeVisible();
+ const itemized=page.getByRole('region',{name:'งบทริปตามรายการ'});
+ await itemized.getByText('กรอกค่าใช้จ่ายที่เช็กมาเอง',{exact:true}).click();
+ await itemized.getByLabel('ค่าที่พักทุกคืน').fill('700');
+ await text.fill('เปลี่ยนเป็น 1 วัน');
+ await send.click();
+ // Answering the initial missing day count does not erase a quote the user entered.
+ await expect(page.getByText('แผนเที่ยวรายวัน').last()).toBeVisible();
+ await expect(itemized.getByLabel('ค่าที่พักทุกคืน')).toHaveValue('700');
+ await expect(itemized.getByText('ยอดที่ทราบแล้ว: 2,100 บาท')).toBeVisible();
+ await expect(itemized.getByText('ต้องลดอย่างน้อย: 100 บาท')).toBeVisible();
+ await itemized.getByText('ดูค่าเข้าแต่ละสถานที่',{exact:true}).click();
+ await expect(itemized.getByRole('link',{name:/แหล่งอ้างอิง/}).first()).toHaveAttribute('href','https://park.example.test/admission');
+ await itemized.getByRole('button',{name:'จัดแผนใหม่โดยเน้นที่เข้าฟรี'}).click();
+ await expect(itemized.getByText('ยอดที่ทราบแล้ว: 1,900 บาท')).toBeVisible();
+ await expect(itemized.getByText('ยังสรุปงบทั้งทริปไม่ได้')).toBeVisible();
+ expect(calls).toHaveLength(2);
+ expect(calls[1]).toMatchObject({budget:100,budgetPreference:'free_admission'});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+});
+
+test('nationwide rail choice carries through the budget and timed itinerary', async ({page})=>{
+ const calls:Array<Record<string,unknown>>=[];
+ await page.route('**/api/ai/trip-plan',route=>{
+  calls.push(route.request().postDataJSON());
+  return route.fulfill({json:chiangMaiPlan});
+ });
+ await page.goto('/trip-planner');
+ const chat=page.getByRole('textbox',{name:'ข้อความถึง PaiNaiDee AI'});
+ await chat.fill('อยากเที่ยวเชียงใหม่ 3 วัน งบ 5000 บาท ไป 2 คน');
+ await page.getByRole('button',{name:'ส่งข้อความ'}).click();
+ await expect(page.getByRole('region',{name:'ตารางเวลาเที่ยว'})).toBeVisible();
+ await page.getByText('ค้นเส้นทางทั่วไทย',{exact:true}).click();
+ const picker=page.getByRole('region',{name:'ค้นเส้นทางระหว่างจังหวัด'});
+ await picker.getByLabel('เลือกจังหวัดต้นทาง').selectOption('province:กรุงเทพฯ');
+ await picker.getByLabel('เลือกจังหวัดปลายทาง').selectOption('province:เชียงใหม่');
+ const rail=picker.getByRole('article',{name:'รถไฟ',exact:true});
+ await rail.getByRole('button',{name:'เลือกเส้นทางนี้',exact:true}).click();
+ await expect(rail.getByRole('button',{name:'เลือกเส้นทางนี้แล้ว'})).toBeVisible();
+ const budget=page.getByRole('region',{name:'งบหลังเลือกเส้นทาง'});
+ await expect(budget.getByLabel('งบรวมของทริป (บาท)')).toHaveValue('5000');
+ await budget.getByLabel('ค่าเดินทางขาไปรวมทุกคน (บาท)').fill('1100');
+ await budget.getByRole('button',{name:'บันทึกแล้วคำนวณงบ'}).click();
+ await expect(budget.getByText('หักค่าเดินทางขาไป: 1,100 บาท')).toBeVisible();
+ await budget.getByRole('button',{name:'จัดแผนต่อด้วยงบที่เหลือ'}).click();
+ await expect(page.getByRole('region',{name:'ตารางเวลาเที่ยว'})).toHaveCount(2);
+ expect(calls).toHaveLength(2);
+ expect(calls[1]).toMatchObject({province:'เชียงใหม่',budget:3900,people:2,days:3,includeSchedule:true,transport:'public'});
+});
+
 test('preferences are opt-in, reusable on this browser, and never sent after deletion', async ({page}) => {
   const key='painaidee.trip-preferences.v1';
   const requests:Array<Record<string,unknown>>=[];
@@ -457,11 +534,22 @@ test('preferences are opt-in, reusable on this browser, and never sent after del
   expect(requests[1]).toMatchObject({budget:7500,transport:'public',
     personalization:{interests:['culture'],favorites:['doi-suthep'],visited:['doi-pui']}});
   await ask('เปลี่ยนงบเป็น 6000 บาท ขับรถเอง');
-  expect(requests[2]).toMatchObject({budget:6000,transport:'car'});
+  expect(requests[2]).toMatchObject({budget:6000,transport:'car',includeSchedule:true});
+  const ledger=page.getByRole('region',{name:'งบทริปตามรายการ'});
+  await ledger.getByText('กรอกค่าใช้จ่ายที่เช็กมาเอง').click();
+  await ledger.getByLabel('ค่าที่พักทุกคืน').fill('500');
+  await ask('ช่วยจัดทริปเที่ยวเชียงใหม่ 3 วัน งบ 6000 บาท');
+  expect(requests[3]).toMatchObject({budget:5500,includeSchedule:true,personalization:{interests:['culture']}});
+  await expect(ledger.getByText('ยอดที่ทราบแล้ว: 500 บาท')).toBeVisible();
+  await expect(page.getByRole('region',{name:'ตารางเวลาเที่ยว'}).last()).toBeVisible();
+  await page.getByRole('button',{name:'บันทึกทริป',exact:true}).click();
   await page.getByRole('button',{name:'ปิดและล้างความชอบ'}).click();
   await page.getByRole('button',{name:'ยืนยันล้างและปิด'}).click();
   expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBeNull();
   await ask('ช่วยจัดทริปเที่ยวเชียงใหม่ 3 วัน งบ 6000 บาท');
-  expect(requests[3]).not.toHaveProperty('personalization');
+  expect(requests[4]).toMatchObject({budget:5500,includeSchedule:true});
+  expect(requests[4]).not.toHaveProperty('personalization');
+  await page.getByRole('button',{name:'แผนที่บันทึก',exact:true}).click();
+  await expect(page.getByRole('region',{name:'แผนที่บันทึก'}).getByRole('button',{name:'เชียงใหม่',exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
 });
