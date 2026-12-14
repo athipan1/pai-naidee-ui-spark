@@ -255,6 +255,10 @@ test('hub graph compares coach and flight from the trip chat without skipping te
   await donsak.getByRole('button', { name: 'รถสาธารณะ' }).click();
   await donsak.getByRole('article', { name: 'เครื่องบิน + รถต่อ' }).getByText('ดูรายละเอียด', { exact: true }).click();
   await expect(donsak.getByText(/สนามบินสุราษฎร์ธานี \(URT\) → ท่าเรือซีทราน ดอนสัก/)).toBeVisible();
+  const airportLeg = donsak.getByRole('article', { name: 'เครื่องบิน + รถต่อ' });
+  await expect(airportLeg.getByText(/เลือกจุดลงท่าเรือซีทราน ดอนสักก่อนจอง/)).toBeVisible();
+  await expect(airportLeg.getByRole('link', { name: /เช็กท่าเรือและราคา/ })).toHaveAttribute('href', 'https://12go.asia/en/van/surat-thani-airport/donsak');
+  await expect(airportLeg.getByLabel('วันเดินทาง')).toHaveCount(0);
   await expect(inbound).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -552,4 +556,45 @@ test('preferences are opt-in, reusable on this browser, and never sent after del
   await page.getByRole('button',{name:'แผนที่บันทึก',exact:true}).click();
   await expect(page.getByRole('region',{name:'แผนที่บันทึก'}).getByRole('button',{name:'เชียงใหม่',exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+});
+
+
+test('Seatran seller handoff is direct and does not show or call disabled fare checking', async ({ page, context }) => {
+  const direct = 'https://12go.asia/en/bus/phantip-travel-surat-thani/seatran-donsak-pier';
+  let fareRequests = 0;
+  let sellerRequests = 0;
+  // Verify actual navigation without sending traffic to the third-party seller in CI.
+  await context.route(direct, route => {
+    sellerRequests++;
+    return route.fulfill({ contentType: 'text/html', body: '<h1>Seatran seller fixture</h1>' });
+  });
+  await page.route('**/api/travel/fare-check', route => {
+    fareRequests++;
+    return route.abort();
+  });
+  await page.goto('/trip-planner');
+  const chat = page.getByRole('textbox', { name: 'ข้อความถึง PaiNaiDee AI' });
+  await chat.fill('ตอนนี้อยู่ระยอง อยากไปเที่ยวท่าเรือดอนสัก สุราษฎร์ธานี 2 คน งบ 5000 บาท');
+  await page.getByRole('button', { name: 'ส่งข้อความ' }).click();
+  const section = page.getByRole('region', { name: 'เดินทางไปท่าเรือซีทราน ดอนสักยังไง?' });
+  await section.getByRole('button', { name: 'รถสาธารณะ' }).click();
+  const ground = section.getByRole('article', { name: 'รถทัวร์ + รถต่อ' });
+  await ground.getByRole('button', { name: 'เลือกเส้นทางนี้', exact: true }).click();
+  await ground.getByText('ดูรายละเอียด', { exact: true }).click();
+  const link = ground.getByRole('link', { name: /เช็กรอบและราคา 12Go/ });
+  await expect(link).toHaveAttribute('href', direct);
+  await expect(link).toHaveAttribute('target', '_blank');
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(ground.getByLabel('วันเดินทาง')).toHaveCount(0);
+  await expect(ground.getByLabel('ผู้โดยสาร')).toHaveCount(0);
+  await expect(ground.getByRole('button', { name: 'เช็กราคา', exact: true })).toHaveCount(0);
+  await expect(ground.getByText(/ค่าคอมมิชชัน/)).toHaveCount(0);
+  const [seller] = await Promise.all([context.waitForEvent('page'), link.click()]);
+  await expect(seller.getByRole('heading', { name: 'Seatran seller fixture' })).toBeVisible();
+  await expect(seller).toHaveURL(direct);
+  await seller.close();
+  await expect(ground.getByRole('button', { name: 'เลือกเส้นทางนี้แล้ว' })).toHaveAttribute('aria-pressed', 'true');
+  expect(fareRequests).toBe(0);
+  expect(sellerRequests).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
