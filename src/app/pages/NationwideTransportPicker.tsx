@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { nationwideProvinces } from '@/shared/transport/nationwide';
+import type { RouteChoice } from '@/shared/transport/routeBudget';
 import TripTransportCosts from './TripTransportCosts';
 
-export default function NationwideTransportPicker({th,onPlan}:{th:boolean;onPlan?:(prompt:string)=>void}) {
+export default function NationwideTransportPicker({th,onPlan,onChoose,selectedRouteId}:{th:boolean;onPlan?:(prompt:string)=>void;
+ onChoose?:(choice:RouteChoice,options:RouteChoice[],origin:string,destination:string)=>void;selectedRouteId?:string}) {
  const [destination,setDestination]=useState('');
  const [origin,setOrigin]=useState('');
  const [open,setOpen]=useState(false);
@@ -25,7 +27,8 @@ export default function NationwideTransportPicker({th,onPlan}:{th:boolean;onPlan
    </div>
    {same?<p role="status">{th?'เลือกคนละจังหวัดเพื่อค้นหาการเดินทางระหว่างจังหวัด':'Choose different provinces for an interprovince journey.'}</p>:
    origin&&destination&&<>
-    <TripTransportCosts key={origin+':'+destination} th={th} destinationId={destination} suggestedOrigin={originName} defaultTransit fixedOrigin/>
+    <TripTransportCosts key={origin+':'+destination} th={th} destinationId={destination} suggestedOrigin={originName} defaultTransit fixedOrigin selectedRouteId={selectedRouteId}
+     onSelectRoute={onChoose?(choice,options)=>onChoose(choice,options,origin.slice('province:'.length),destination.slice('province:'.length)):undefined}/>
     {onPlan&&<button type="button" className="min-h-11 rounded-lg border px-3 py-2"
      onClick={()=>onPlan(th?`จาก${originName} ไปเที่ยว${destinationName}`:`From ${originName} to ${destinationName}`)}>
      {th?'ใช้ต้นทางและปลายทางนี้ในแชต':'Use these places in chat'}
