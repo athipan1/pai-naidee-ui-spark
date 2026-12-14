@@ -598,3 +598,43 @@ test('Seatran seller handoff is direct and does not show or call disabled fare c
   expect(sellerRequests).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
+
+test('Phase 8A checks weather and a partial closure without modifying the plan', async ({ page }) => {
+ await page.route('**/api/places/facets', route => route.fulfill({json:{provinces:['กาญจนบุรี','สุราษฎร์ธานี'],categories:['Nature']}}));
+ const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0,10);
+ let checks = 0;
+ await page.route('**/api/travel/conditions?**', route => {
+  checks++;
+  const query = new URL(route.request().url()).searchParams;
+  expect(query.get('place')).toBe('erawan');
+  expect([...query.keys()].sort()).toEqual(['date','place']);
+  if (checks > 1) return route.fulfill({status:503,body:'test provider unavailable'});
+  const updatedAt = new Date().toISOString();
+  return route.fulfill({json:{place:'erawan',date:query.get('date'),
+    park:{status:'partial',notices:[{source:'https://news.dnp.go.th/news/43500',checkedAt:updatedAt,
+      areaTh:'น้ำตกชั้น 7',areaEn:'Waterfall level 7',through:query.get('date')}]},
+    forecast:{updatedAt,lowC:24,highC:30,rain:'forecast'}}});
+ });
+ await page.goto('/trip-planner');
+ const chat = page.getByRole('textbox',{name:'ข้อความถึง PaiNaiDee AI'});
+ await chat.fill('อยากไปเที่ยวน้ำตกเอราวัณ กาญจนบุรี 1 วัน งบ 5000 บาท');
+ await page.getByRole('button',{name:'ส่งข้อความ'}).click();
+ const card = page.getByRole('region',{name:'เช็กก่อนออกเดินทาง'});
+ await expect(card.getByLabel('จุดที่จะเช็ก')).toHaveValue('erawan');
+ await expect(card.getByLabel('วันที่จะไป')).toHaveValue(today);
+ const trip = page.getByRole('region',{name:'เงื่อนไขทริป'});
+ await expect(trip).toContainText('5,000');
+ const unchanged = await trip.innerText();
+ expect(checks).toBe(0);
+ await card.getByRole('button',{name:'เช็กอากาศและสถานะ'}).click();
+ await expect(card.getByText(/บางจุดปิดตามประกาศ/)).toBeVisible();
+ await expect(card.getByText(/น้ำตกชั้น 7/)).toBeVisible();
+ await expect(card.getByText(/24–30 °C/)).toBeVisible();
+ await expect(card.getByRole('link',{name:'ดูประกาศเตือนภัยกรมอุตุฯ'})).toHaveAttribute('href','https://www.tmd.go.th/warning-and-events/warning-storm');
+ await card.getByRole('button',{name:'เช็กอากาศและสถานะ'}).click();
+ await expect(card.getByText('ยังเช็กไม่ได้ตอนนี้ แผนเที่ยวเดิมไม่เปลี่ยน')).toBeVisible();
+ await expect(card.getByText(/24–30 °C/)).toHaveCount(0);
+ expect(await trip.innerText()).toBe(unchanged);
+ expect(checks).toBe(2);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+});
