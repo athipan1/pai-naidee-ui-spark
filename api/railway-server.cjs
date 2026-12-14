@@ -87,6 +87,9 @@ registerAiTripRoutes(app, { listPlaces,getSql,
   readAdmissionPrices:ids=>readTripAdmission(getSql,ids),
 });
 require('./trip-intent.cjs').registerTripIntentRoute(app);
+require('./trip-fare.cjs').registerTripFareRoute(app, {
+  rateLimit: createRateLimiter({ windowMs: 60_000, max: 12, keyPrefix: 'trip-fare' }),
+});
 registerBasicTripRoadRoutes(app, { listPlaces });
 registerAiHealthRoutes(app, { requireAdmin,getSql });
 registerKnowledgeRoute(app,{getSql,getPlaceById});

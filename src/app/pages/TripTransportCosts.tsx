@@ -1,3 +1,4 @@
+import TripFareCheck from './TripFareCheck';
 import { ExternalLink } from 'lucide-react';
 import type { RouteChoice } from '@/shared/transport/routeBudget';
 import { useId, useMemo, useState } from 'react';
@@ -21,8 +22,8 @@ const modeLabel: Record<Mode, Label> = {
   ferry: { th: 'เรือ', en: 'Ferry' },
 };
 
-export default function TripTransportCosts({ th, destinationId, suggestedOrigin = '', selectedRouteId, onSelectRoute, onOriginChange, defaultTransit=false, fixedOrigin=false }: {
-  th: boolean; destinationId: string; suggestedOrigin?: string;
+export default function TripTransportCosts({ th, destinationId, suggestedOrigin = '', selectedRouteId, onSelectRoute, onOriginChange, defaultTransit=false, fixedOrigin=false, tripTravelers }: {
+  th: boolean; destinationId: string; suggestedOrigin?: string; tripTravelers?: number;
   defaultTransit?: boolean; fixedOrigin?: boolean; selectedRouteId?: string; onSelectRoute?: (choice: RouteChoice, options: RouteChoice[]) => void; onOriginChange?: () => void;
 }) {
   const id = useId();
@@ -145,6 +146,8 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
                     {journey.legs.map(leg => {
                       const route = `${transportGraph.hubs[leg.from].name[locale]} → ${transportGraph.hubs[leg.to].name[locale]}`;
                       const fare = activeFare(leg, now);
+                      const pilot = leg.from === 'suratTown' && leg.to === 'donsakSeatran' && leg.mode === 'bus';
+                      const pierCheck = leg.from === 'urt' && leg.to === 'donsakSeatran' && leg.mode === 'van';
                       return <li key={`${leg.from}:${leg.to}:${leg.mode}`} className="space-y-1 py-2">
                         <span className="block text-xs text-muted-foreground">{leg.through ? l(`รถทัวร์ 2 ช่วงในตั๋วเดียว · ${leg.through.operator}`, `Two coach legs on one ticket · ${leg.through.operator}`) : modeLabel[leg.mode][locale]}</span>
                         <p className="break-words font-medium">{route}</p>
@@ -155,9 +158,14 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
                         {fare !== null && <p>{l(`ราว ${n(fare)} บาท/คน`, `About ${n(fare)} THB per person`)}</p>}
                         {!!leg.serviceIds?.length&&<p className="text-xs text-muted-foreground">{l('ตัวอย่างขบวนที่จอดทั้งสองสถานี:','Example trains stopping at both stations:')} {leg.serviceIds.join(', ')}</p>}
                         {leg.evidence&&<a href={leg.evidence} target="_blank" rel="noopener noreferrer" className="block text-xs underline">{l('ดูข้อมูลเส้นทางจากผู้ให้บริการ','View operator route information')}</a>}
-                        {leg.source && <a className="inline-flex min-h-11 items-center gap-1 text-xs text-muted-foreground underline hover:text-foreground" href={leg.source.url} target="_blank" rel="noopener noreferrer"
-                          aria-label={`${l('เช็กรอบและราคา', 'Check times and fares')} ${leg.source.name}: ${route}`}>
-                          {l('เช็กรอบและราคา', 'Check times and fares')} · {leg.source.name}<ExternalLink className="size-3 shrink-0" aria-hidden="true" />
+                        {pierCheck && <p className="text-xs text-muted-foreground">{l(
+                          'ลิงก์นี้รวมหลายท่าเรือ เลือกจุดลงท่าเรือซีทราน ดอนสักก่อนจอง',
+                          'This link lists several piers. Confirm Seatran Donsak Pier as your drop-off before booking.',
+                        )}</p>}
+                        {pilot && leg.source ? <TripFareCheck key={tripTravelers} th={th} directUrl={leg.source.url} tripTravelers={tripTravelers} />
+                          : leg.source && <a className="inline-flex min-h-11 items-center gap-1 text-xs text-muted-foreground underline hover:text-foreground" href={leg.source.url} target="_blank" rel="noopener noreferrer"
+                          aria-label={`${pierCheck ? l('เช็กท่าเรือและราคา', 'Check pier and fare') : l('เช็กรอบและราคา', 'Check times and fares')} ${leg.source.name}: ${route}`}>
+                          {(pierCheck ? l('เช็กท่าเรือและราคา', 'Check pier and fare') : l('เช็กรอบและราคา', 'Check times and fares'))} · {leg.source.name}<ExternalLink className="size-3 shrink-0" aria-hidden="true" />
                         </a>}
                         {leg.mode === 'transfer' && <p className="text-xs text-muted-foreground">{l(
                           'ต้องเปลี่ยนจุดขึ้นรถและจัดรถต่อเอง ยังไม่รวมค่าเดินทางช่วงนี้',
