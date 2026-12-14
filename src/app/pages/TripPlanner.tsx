@@ -18,6 +18,7 @@ import type { ScheduleDay, ScheduleLeg, ScheduleStop } from '@/shared/utils/itin
 import TripKnowledgePanel, { TripCatalogueReferences } from './TripKnowledgePanel';
 import { transportGraph } from '@/shared/transport/hubSeed';
 import TripTransportCosts from './TripTransportCosts';
+import TripConditions, { conditionPlaces } from './TripConditions';
 import NationwideTransportPicker from './NationwideTransportPicker';
 import TripRouteBudget from './TripRouteBudget';
 import TripExpenseBudget from './TripExpenseBudget';
@@ -148,6 +149,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
  },[messages,pending,selectedRoute]);
  const add=(role:Message['role'],text:string,plan?:TripPlanResponse)=>setMessages(m=>[...m,{id:Date.now()+Math.random(),role,text,plan}]);
  const transport=transportFromTrip(trip);
+ const pilotConditions = conditionPlaces(trip, lastItinerary.flatMap(d => d.stops.map(p => p.name)));
  const editSaved=(items:SavedTrip[])=>{
   const ok=writeSavedTrips(items);
   if(ok)setSaved(items);
@@ -427,6 +429,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
      </div>
      {message.role==='user'&&<span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted"><UserRound className="h-4 w-4"/></span>}
     </div>)}
+    {pilotConditions.length > 0 && <TripConditions key={pilotConditions.join(':')} th={th} places={pilotConditions} />}
     {transport.destination && <TripTransportCosts key={`${transport.destination}:${transport.origin}`} th={th}
       destinationId={transport.destination} suggestedOrigin={transport.origin}
       selectedRouteId={selectedRoute?.choice.id} onSelectRoute={selectRoute} onOriginChange={() => setSelectedRoute(null)} />}
