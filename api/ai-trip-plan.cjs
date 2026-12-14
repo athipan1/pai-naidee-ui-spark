@@ -5,6 +5,7 @@ const { buildModelPayload } = require('./ai-model-gateway.cjs');
 const { getActiveAiConfig } = require('./ai-model-settings.cjs');
 const { fetchOpenRouter, logProviderError } = require('./ai-upstream-diagnostics.cjs');
 const { googleTripEnabled, searchGoogleTripPlaces, mergeTripCandidates, createTripRoute, isGooglePlace } = require('./google-trip-places.cjs');
+const { addScheduleEvidence } = require('./trip-schedule-evidence.cjs');
 const { reserveGoogleDailyQuota } = require('./google-daily-usage.cjs');
 
 function validCoord(p) {
@@ -97,7 +98,7 @@ async function proposePlan({message,province,days,people,budget,places,getSql,kn
   logAiEvent('success',parsed.meta);
   return parsed.plan;
 }
-async function roadLeg(a,b,mode) {
+async function roadLeg(a,b,mode,timeout=9000) {
   const key=process.env.GEOAPIFY_API_KEY;
   if(!key) return {status:'unverified',reason:'routing_not_configured'};
   // Geoapify accepts lat,lon waypoint pairs. Public transit is not supported here.
@@ -106,7 +107,7 @@ async function roadLeg(a,b,mode) {
   url.searchParams.set('waypoints',a.coordinates.lat+','+a.coordinates.lng+'|'+b.coordinates.lat+','+b.coordinates.lng);
   url.searchParams.set('mode','drive');url.searchParams.set('apiKey',key);
   try {
-    const data=await fetchJson(url.toString(),{},9000);
+    const data=await fetchJson(url.toString(),{},timeout);
     const prop=data?.features?.[0]?.properties;
     if(!Number.isFinite(prop?.distance)||!Number.isFinite(prop?.time)) throw Error('No route');
     return {status:'verified_route',distanceKm:Math.round(prop.distance/100)/10,durationMinutes:Math.round(prop.time/60)};
@@ -118,7 +119,7 @@ function validateRequest(body) {
   if((typeof body.budget!=='number'&&typeof body.budget!=='string')||String(body.budget).trim()==='')return null;
   const days=Number(body.days),people=Number(body.people),budget=Number(body.budget);
   if(!Number.isInteger(days)||days<1||days>5||!Number.isInteger(people)||people<1||people>10||!Number.isFinite(budget)||budget<0||budget>500000) return null;
-  return {message:body.message.trim(),province:body.province.trim(),days,people,budget,transport:body.transport==='public'?'public':'car',...(body.budgetPreference==='free_admission'?{budgetPreference:'free_admission'}:{})};
+  return {message:body.message.trim(),province:body.province.trim(),days,people,budget,transport:body.transport==='public'?'public':'car',...(body.includeSchedule===true?{includeSchedule:true}:{}),...(body.budgetPreference==='free_admission'?{budgetPreference:'free_admission'}:{})};
 }
 
 function requestPreferences(message) {
@@ -327,7 +328,8 @@ function registerAiTripRoutes(app,{listPlaces,getSql,readKnowledge,hydrateKnowle
       if(!checked.days.length) return res.status(422).json({error:'Not enough verified places or road routes are available for this province. Try another destination or relax the travel constraints.',code:'NO_VERIFIED_ITINERARY',requestedDays:input.days,plannedDays:0});
       const budget=itemizeTripBudget({days:checked.days,people:input.people,requested:input.budget,quotes,alternatives:candidates});
       const warnings=['Known admission costs are itemized; transport, accommodation and meal prices may still be missing.',...checked.warnings];
-      if(checked.days.some(d=>d.stops.some(s=>s.openingHours.status!=='sourced'))) warnings.push('Some opening hours are unverified.');
+      const responseDays=input.includeSchedule?await addScheduleEvidence(checked.days,lookup,preferences,{transport:input.transport,getSql,route:(a,b,mode)=>roadLeg(a,b,mode,3200)}):checked.days;
+      if(responseDays.some(d=>d.stops.some(s=>s.openingHours?.status!=='sourced'))) warnings.push('Some opening hours are unverified.');
       if(checked.days.some(d=>d.legs.some(l=>l.road.status!=='verified_route'))) warnings.push('Some road routes could not be verified.');
       if(budget.status==='over_budget') warnings.push('Known charges alone exceed the available budget.');
       const completeness=evaluateTripCompleteness(checked.days,input.days,lookup);
@@ -336,9 +338,9 @@ function registerAiTripRoutes(app,{listPlaces,getSql,readKnowledge,hydrateKnowle
       const catalogueEvidence=catalogueIds.map(id=>{const row=knowledge.get(id);return {
         id,name:row.name,nameLocal:row.nameLocal,province:row.province,sourceUrl:row.sourceUrl,verifiedAt:row.verifiedAt,
       };});
-      return res.json({catalogueEvidence,status:completeness.status,completeness,provider:aiFailure||!proposed?'smart_fallback':recovery?'hybrid_ai_smart':'openrouter',recovery,province:input.province,days:checked.days,
+      return res.json({catalogueEvidence,status:completeness.status,completeness,provider:aiFailure||!proposed?'smart_fallback':recovery?'hybrid_ai_smart':'openrouter',recovery,province:input.province,days:responseDays,
         budget,
-        validation:{coordinates:'verified_bounds',openingHours:checked.days.every(d=>d.stops.every(s=>s.openingHours.status==='sourced'))?'sourced':'partially_unverified',warnings}});
+        validation:{coordinates:'verified_bounds',openingHours:responseDays.every(d=>d.stops.every(s=>s.openingHours?.status==='sourced'))?'sourced':'partially_unverified',warnings}});
     }catch(error){console.error('AI trip API error:',error.message);return res.status(503).json({error:'Trip planning service unavailable.'});}
   });
 }

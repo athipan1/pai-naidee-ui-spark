@@ -45,6 +45,30 @@ test('legal pages are public and reachable from trip planner on mobile', async (
   await expect(page.getByRole('link', { name: 'ข้อกำหนด Google Maps Platform' })).toHaveAttribute('href', 'https://cloud.google.com/maps-platform/terms');
 });
 
+test('nationwide pickup offers supported rail/flight and handles an uncovered province safely',async({page})=>{
+ await page.goto('/trip-planner');
+ await page.getByText('ค้นเส้นทางทั่วไทย',{exact:true}).click();
+ const picker=page.getByRole('region',{name:'ค้นเส้นทางระหว่างจังหวัด'});
+ const from=picker.getByLabel('เลือกจังหวัดต้นทาง');
+ const to=picker.getByLabel('เลือกจังหวัดปลายทาง');
+ await expect(from.locator('option')).toHaveCount(78);
+ await expect(to.locator('option')).toHaveCount(78);
+ await from.selectOption('province:กรุงเทพฯ');
+ await to.selectOption('province:เชียงใหม่');
+ await expect(picker.getByRole('article',{name:'รถไฟ',exact:true})).toBeVisible();
+ await expect(picker.getByRole('article',{name:'เครื่องบิน',exact:true})).toContainText('บินตรงถึงสนามบินปลายทาง');
+ await expect(picker.getByLabel('จังหวัดต้นทาง',{exact:true})).toHaveCount(0);
+ const train=picker.getByRole('article',{name:'รถไฟ',exact:true});
+ await train.getByText('ดูรายละเอียด',{exact:true}).click();
+ await expect(train.getByRole('link',{name:/เช็กรอบและราคา/})).toHaveAttribute('href','https://dticket.railway.co.th/');
+ await expect(train.getByText(/ตัวอย่างขบวนที่จอดทั้งสองสถานี/)).toBeVisible();
+ await to.selectOption('province:บึงกาฬ');
+ await expect(picker.getByRole('status')).toContainText('ยังไม่มีข้อมูลจุดต่อรถครบ');
+ await expect(picker.getByRole('article')).toHaveCount(0);
+ await expect(picker.getByRole('link',{name:'ค้นรถทัวร์ บขส.'})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+});
+
 test('complete Chiang Mai prompt renders three-day itinerary and expandable map without crashing', async ({ page }) => {
   const browserErrors: string[] = [];
   page.on('pageerror', error => browserErrors.push(error.message));
@@ -75,7 +99,7 @@ test('complete Chiang Mai prompt renders three-day itinerary and expandable map 
   expect(browserErrors).toEqual([]);
 
   await page.getByRole('tab', { name: 'วันที่ 2' }).click();
-  await expect(page.getByText('ดอยอินทนนท์').first()).toBeVisible();
+  await expect(page.getByRole('region',{name:'ไทม์ไลน์ทริปและแผนที่'}).getByText('ดอยอินทนนท์').first()).toBeVisible();
   expect(browserErrors).toEqual([]);
   await mapToggle.click();
   await expect(mapToggle).toHaveAttribute('aria-expanded', 'false');
@@ -222,7 +246,7 @@ test('hub graph compares coach and flight from the trip chat without skipping te
   await expect(flight.getByText(/ยังรวมค่าเดินทางไม่ได้/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 
-  await inbound.getByRole('textbox', { name: 'จังหวัดต้นทาง' }).fill('เชียงใหม่');
+  await inbound.getByLabel('จังหวัดต้นทาง', { exact: true }).fill('บึงกาฬ');
   await expect(inbound.getByRole('status')).toContainText('ยังไม่มีข้อมูลจุดต่อรถครบ');
   await expect(inbound.getByRole('article')).toHaveCount(0);
   await chat.fill('เปลี่ยนไปท่าเรือดอนสัก');
@@ -361,6 +385,41 @@ test('place knowledge renders dated evidence and refuses to invent missing fees'
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
 });
 
+test('time schedule reorders visits and updates weekday closures without guessing travel', async ({page}, testInfo) => {
+  await page.clock.setFixedTime(new Date('2026-12-07T12:00:00+07:00'));
+  const opening = (value: string) => ({status:'sourced',value,checkedAt:'2026-12-05T08:00:00+07:00'});
+  const [morning, afternoon] = chiangMaiPlan.days[0].stops;
+  const third = chiangMaiPlan.days[2].stops[0];
+  await page.route('**/api/ai/trip-plan', route => {
+    expect(route.request().postDataJSON()).toMatchObject({includeSchedule:true});
+    return route.fulfill({json:{
+      ...chiangMaiPlan,
+      completeness:{status:'partial',requestedDays:1,plannedDays:1},
+      days:[{day:1,stops:[
+        {...afternoon,openingHours:opening('13:00-17:00'),category:'viewpoint'},
+        {...morning,openingHours:opening('Mo-Fr 09:00-11:00; Sa-Su off')},third,
+      ],legs:[{from:afternoon.id,to:morning.id,road:{status:'verified_route',durationMinutes:35}}],
+      scheduleLegs:[{from:morning.id,to:afternoon.id,road:{status:'verified_route',durationMinutes:20}}]}],
+    }});
+  });
+  await page.goto('/trip-planner');
+  await page.getByRole('textbox',{name:'ข้อความถึง PaiNaiDee AI'}).fill('อยากเที่ยวเชียงใหม่ 1 วัน งบ 4000 บาท');
+  await page.getByRole('button',{name:'ส่งข้อความ'}).click();
+  const schedule = page.getByRole('region',{name:'ตารางเวลาเที่ยว'});
+  await schedule.getByLabel('วันเริ่มเที่ยว (ไม่บังคับ)').fill('2026-12-07');
+  const rows = schedule.locator('ol li');
+  await expect(rows.first()).toContainText('09:00–10:00');
+  await expect(rows.first()).toContainText('วัดพระธาตุดอยสุเทพ');
+  await expect(rows.filter({hasText:'พักกลางวัน'})).toContainText('12:30–13:15');
+  await expect(rows.filter({hasText:'เผื่อ 10 นาที'})).toContainText('20 นาที');
+  await expect(schedule.getByText(/แม่กำปอง.*ยังไม่ทราบเวลาเดินทาง/)).toBeVisible();
+  await schedule.screenshot({path:testInfo.outputPath('phase5-schedule.png')});
+  await schedule.getByLabel('วันเริ่มเที่ยว (ไม่บังคับ)').fill('2026-12-12');
+  await expect(schedule.getByText(/วัดพระธาตุดอยสุเทพ.*ปิดตามข้อมูลของวันที่เลือก/)).toBeVisible();
+  await expect(schedule.locator('ol').getByText('วัดพระธาตุดอยสุเทพ')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+});
+
 test('expense ledger deducts selected route, shows sourced charges, and replans for free admission when over budget',async({page})=>{
  const calls:Array<{budget:number;budgetPreference?:string}>=[];
  const paid={id:'khao-entry',name:'Khao Sok Entrance',nameLocal:'ทางเข้าเขาสก',province:'สุราษฎร์ธานี',coordinates:{lat:8.91,lng:98.53}};
@@ -407,4 +466,33 @@ test('expense ledger deducts selected route, shows sourced charges, and replans 
  expect(calls).toHaveLength(2);
  expect(calls[1]).toMatchObject({budget:100,budgetPreference:'free_admission'});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+});
+
+test('nationwide rail choice carries through the budget and timed itinerary', async ({page})=>{
+ const calls:Array<Record<string,unknown>>=[];
+ await page.route('**/api/ai/trip-plan',route=>{
+  calls.push(route.request().postDataJSON());
+  return route.fulfill({json:chiangMaiPlan});
+ });
+ await page.goto('/trip-planner');
+ const chat=page.getByRole('textbox',{name:'ข้อความถึง PaiNaiDee AI'});
+ await chat.fill('อยากเที่ยวเชียงใหม่ 3 วัน งบ 5000 บาท ไป 2 คน');
+ await page.getByRole('button',{name:'ส่งข้อความ'}).click();
+ await expect(page.getByRole('region',{name:'ตารางเวลาเที่ยว'})).toBeVisible();
+ await page.getByText('ค้นเส้นทางทั่วไทย',{exact:true}).click();
+ const picker=page.getByRole('region',{name:'ค้นเส้นทางระหว่างจังหวัด'});
+ await picker.getByLabel('เลือกจังหวัดต้นทาง').selectOption('province:กรุงเทพฯ');
+ await picker.getByLabel('เลือกจังหวัดปลายทาง').selectOption('province:เชียงใหม่');
+ const rail=picker.getByRole('article',{name:'รถไฟ',exact:true});
+ await rail.getByRole('button',{name:'เลือกเส้นทางนี้',exact:true}).click();
+ await expect(rail.getByRole('button',{name:'เลือกเส้นทางนี้แล้ว'})).toBeVisible();
+ const budget=page.getByRole('region',{name:'งบหลังเลือกเส้นทาง'});
+ await expect(budget.getByLabel('งบรวมของทริป (บาท)')).toHaveValue('5000');
+ await budget.getByLabel('ค่าเดินทางขาไปรวมทุกคน (บาท)').fill('1100');
+ await budget.getByRole('button',{name:'บันทึกแล้วคำนวณงบ'}).click();
+ await expect(budget.getByText('หักค่าเดินทางขาไป: 1,100 บาท')).toBeVisible();
+ await budget.getByRole('button',{name:'จัดแผนต่อด้วยงบที่เหลือ'}).click();
+ await expect(page.getByRole('region',{name:'ตารางเวลาเที่ยว'})).toHaveCount(2);
+ expect(calls).toHaveLength(2);
+ expect(calls[1]).toMatchObject({province:'เชียงใหม่',budget:3900,people:2,days:3,includeSchedule:true,transport:'public'});
 });
