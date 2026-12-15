@@ -598,3 +598,31 @@ test('Seatran seller handoff is direct and does not show or call disabled fare c
   expect(sellerRequests).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
+
+test('dynamic replanning synchronizes stops, preserves costs, and supports undo',async({page})=>{
+ const date=new Date(Date.now()+2*86400000).toISOString().slice(0,10);
+ const hours={status:'sourced',value:'Mo-Su 09:00-18:00',checkedAt:new Date(Date.now()-3600000).toISOString()};
+ const a={...chiangMaiPlan.days[0].stops[0],category:'cafe',openingHours:hours};
+ const b={...chiangMaiPlan.days[0].stops[1],category:'cafe',openingHours:hours};
+ await page.route('**/api/ai/trip-plan',route=>route.fulfill({json:{...chiangMaiPlan,completeness:{status:'complete',requestedDays:1,plannedDays:1},
+  days:[{day:1,stops:[a,b],legs:[{from:a.id,to:b.id,road:{status:'verified_route',durationMinutes:10}}]}],
+  budget:{method:'itemized',admissions:[{id:a.id,name:a.nameLocal,amount:100,sourceUrl:'https://example.org/a'},{id:b.id,name:b.nameLocal,amount:200,sourceUrl:'https://example.org/b'}]}}}));
+ await page.goto('/trip-planner');
+ await page.getByRole('textbox',{name:'ข้อความถึง PaiNaiDee AI'}).fill('อยากเที่ยวเชียงใหม่ 1 วัน งบ 6000 บาท');
+ await page.getByRole('button',{name:'ส่งข้อความ'}).click();
+ const schedule=page.getByRole('region',{name:'ตารางเวลาเที่ยว'});
+ await schedule.getByLabel('วันเริ่มเที่ยว (ไม่บังคับ)').fill(date);
+ const replan=page.getByRole('region',{name:'ปรับแผนตามสถานการณ์ (ทดลอง)'});
+ await replan.getByLabel('วันที่ได้รับผลกระทบ').selectOption('1');
+ await replan.getByLabel('กิจกรรมที่ได้รับผลกระทบ').selectOption(b.id);
+ await replan.getByRole('checkbox',{name:b.nameLocal,exact:true}).check();
+ await expect(replan.getByText('กิจกรรมเริ่มแล้วหรือถูกล็อก')).toBeVisible();
+ await replan.getByRole('checkbox',{name:b.nameLocal,exact:true}).uncheck();
+ await replan.getByRole('button',{name:'ยืนยันใช้ตารางใหม่'}).click();
+ await expect(schedule.locator('ol').getByText(b.nameLocal,{exact:true})).toHaveCount(0);
+ await expect(page.getByText('ยอดที่ทราบแล้ว: 300 บาท')).toBeVisible();
+ await expect(page.getByText(/ปรับรายการเที่ยวแล้ว ค่าใช้จ่ายเดิมยังถูกกันไว้/)).toBeVisible();
+ await replan.getByRole('button',{name:'ย้อนกลับครั้งล่าสุด'}).click();
+ await expect(schedule.locator('ol').getByText(b.nameLocal,{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+});

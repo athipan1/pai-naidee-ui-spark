@@ -11,6 +11,7 @@ import {
 } from '@/shared/utils/tripContext';
 import TripTimelineMap from './TripTimelineMap';
 import TripTimeSchedule from './TripTimeSchedule';
+import { revisedItinerary, type AppliedRevision } from '@/shared/utils/tripReplanning';
 import TripPreferences, { PreferencePlaceActions } from './TripPreferences';
 import { PROFILE_KEY, profilePlace, rankingHints, readProfile, toggleProfilePlace, writeProfile,
  type PreferenceProfile, type ProfileList, type ProfilePlace } from '@/shared/utils/tripPersonalization';
@@ -79,6 +80,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
  },[location.key,location.state]);
  const [draft,setDraft]=useState(()=>getPlannerDraft(location.state));
  const [messages,setMessages]=useState<Message[]>([]);
+ const [revisions,setRevisions]=useState<Record<number,AppliedRevision[]>>({});
  const [pending,setPending]=useState(false);
  const request=useRef<AbortController | null>(null);
  useEffect(()=>()=>{
@@ -147,6 +149,22 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
   }
  },[messages,pending,selectedRoute]);
  const add=(role:Message['role'],text:string,plan?:TripPlanResponse)=>setMessages(m=>[...m,{id:Date.now()+Math.random(),role,text,plan}]);
+ const effectivePlan=(message:Message):TripPlanResponse=>{
+  const plan=message.plan!;
+  const changes=revisions[message.id]??[];
+  if(!changes.length)return plan;
+  const days=revisedItinerary(plan.days??[],changes);
+  const ids=new Set(days.flatMap(day=>(day.stops??[]).flatMap(stop=>stop?[stop.id]:[])));
+  return {...plan,days,catalogueEvidence:plan.catalogueEvidence?.filter(entry=>ids.has(entry.id))};
+ };
+ const changeRevision=(message:Message,history:AppliedRevision[])=>{
+  if(!message.plan||pending||!hasPlan||messages.at(-1)?.id!==message.id)return;
+  const days=revisedItinerary(message.plan.days??[],history);
+  setRevisions(old=>({...old,[message.id]:history}));
+  setLastItinerary(savedItinerary(days));
+  setSaveStatus('');
+  // Keep original charges reserved: skipping is not proof of cancellation or refund.
+ };
  const transport=transportFromTrip(trip);
  const editSaved=(items:SavedTrip[])=>{
   const ok=writeSavedTrips(items);
@@ -353,7 +371,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
   request.current=null;
   active?.abort();
   setPending(false);
-  setMessages([]);
+  setMessages([]);setRevisions({});
   setTrip(emptyTrip());
   setLastItinerary([]);
   setActiveSavedId(null);
@@ -418,8 +436,8 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
      {message.role==='assistant'&&<span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-500/15 text-teal-500"><Bot className="h-4 w-4"/></span>}
      <div className={`min-w-0 max-w-[calc(100%-2.5rem)] break-words rounded-2xl px-3 py-3 text-sm leading-6 whitespace-pre-line sm:max-w-[88%] sm:px-4 ${message.role==='user'?'rounded-br-sm bg-teal-500/15':'rounded-bl-sm border bg-card'}`}>
       {message.text}
-      {message.plan&&<div className="mt-4 w-full min-w-0 max-w-full space-y-3 overflow-hidden border-t pt-3"><p className="font-semibold">{th?'แผนเที่ยวรายวัน':'Day-by-day itinerary'}</p>{message.plan.completeness?.status!=='saved'&&message.plan.days?.some(d=>d.stops?.some(Boolean))&&<TripTimeSchedule days={message.plan.days} th={th}/>}<p className="text-xs font-semibold">{th?'แผนที่สถานที่แนะนำ':'Suggested places on the map'}</p><TripTimelineMap key={message.id} th={th} days={message.plan.completeness?.requestedDays??message.plan.days?.length??1} stops={planStops(message.plan)} available={[]} verifiedRoad={message.plan.completeness?.status==='complete'}/><TripCatalogueReferences th={th} places={message.plan.catalogueEvidence}/>{profile&&<PreferencePlaceActions th={th}
-       profile={profile} onToggle={togglePlace} places={[...new Map(planStops(message.plan).flatMap(({place})=>{
+      {message.plan&&<div className="mt-4 w-full min-w-0 max-w-full space-y-3 overflow-hidden border-t pt-3"><p className="font-semibold">{th?'แผนเที่ยวรายวัน':'Day-by-day itinerary'}</p>{message.plan.completeness?.status!=='saved'&&message.plan.days?.some(d=>d.stops?.some(Boolean))&&<TripTimeSchedule days={message.plan.days} th={th} active={hasPlan&&!pending&&messages.at(-1)?.id===message.id} onRevision={history=>changeRevision(message,history)}/>}<p className="text-xs font-semibold">{th?'แผนที่สถานที่แนะนำ':'Suggested places on the map'}</p><TripTimelineMap key={message.id} th={th} days={message.plan.completeness?.requestedDays??message.plan.days?.length??1} stops={planStops(effectivePlan(message))} available={[]} verifiedRoad={!revisions[message.id]?.length&&message.plan.completeness?.status==='complete'}/><TripCatalogueReferences th={th} places={effectivePlan(message).catalogueEvidence}/>{profile&&<PreferencePlaceActions th={th}
+       profile={profile} onToggle={togglePlace} places={[...new Map(planStops(effectivePlan(message)).flatMap(({place})=>{
         if(String(place.source)==='google_places')return [];
         const entry=profilePlace({id:place.id,name:place.nameLocal||place.name});
         return entry?[[entry.id,entry] as const]:[];
@@ -445,6 +463,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
       onEdit={()=>setSelectedRoute(current=>current?{...current,ledger:null}:null)}
       onContinue={()=>void submit(th?'ช่วยจัดแผนเที่ยวต่อ':'Plan the rest of my trip')}
       pending={pending} />}
+    {!!revisions[messages.at(-1)?.id??0]?.length&&<p className="rounded-lg border p-3 text-xs" role="status">{th?'ปรับรายการเที่ยวแล้ว ค่าใช้จ่ายเดิมยังถูกกันไว้ ไม่ถือว่ามีเงินคืนอัตโนมัติ':'Stops revised. Original charges remain reserved; no automatic refund is assumed.'}</p>}
     {displayTotal!==null&&details.province&&<TripExpenseBudget th={th} total={displayTotal}
       outbound={routeLedger?.outbound??null} outboundEstimated={Boolean(routeLedger?.estimated)} allowManualOutbound={!selectedRoute}
       inputs={expenses} admissions={admissions} freeAlternatives={freeAlternatives} hasPlan={hasPlan}
