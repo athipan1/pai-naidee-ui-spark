@@ -1,4 +1,5 @@
 import { useId,useState } from 'react';
+import TripConditionHint from './TripConditionHint';
 import { proposeReplan,eventKey,type DaySchedule,type ReplanEvent,type AppliedRevision } from '@/shared/utils/tripReplanning';
 import type { ScheduleDay } from '@/shared/utils/itinerarySchedule';
 
@@ -8,6 +9,7 @@ export default function TripReplanning({days,schedule,th,history,onApply,onUndo}
  const [dayNumber,setDay]=useState(0),[stopId,setStop]=useState(''),[kind,setKind]=useState<ReplanEvent['kind']>('closure'),[minutes,setMinutes]=useState('15'),[locked,setLocked]=useState<string[]>([]);
  const day=schedule.find(d=>d.day===dayNumber),original=days.find(d=>d.day===dayNumber);
  const visits=day?.blocks.flatMap(b=>b.kind==='visit'?[b]:[])??[];
+ const selectedStop=visits.find(v=>v.stop.id===stopId)?.stop;
  const event:ReplanEvent={kind,stopId,minutes:Number(minutes)};
  const key=day?eventKey(day.day,day.date,event):'';
  const repeated=history.some(r=>r.eventKey===key);
@@ -34,6 +36,7 @@ export default function TripReplanning({days,schedule,th,history,onApply,onUndo}
     {kind==='delay'&&<label className="block">{l('ล่าช้า (นาที)','Delay (minutes)')}<input type="number" min="1" max="180" value={minutes} onChange={e=>setMinutes(e.target.value)} className="mt-1 min-h-11 w-full rounded-lg border bg-background px-2"/></label>}
     <fieldset className="space-y-1"><legend>{l('ล็อกกิจกรรมที่จองแล้ว / เสร็จแล้ว','Protect booked / completed activities')}</legend>{visits.map(v=><label key={v.stop.id} className="flex items-center gap-2 min-h-10"><input type="checkbox" checked={locked.includes(v.stop.id)} onChange={e=>setLocked(old=>e.target.checked?[...old,v.stop.id]:old.filter(x=>x!==v.stop.id))}/>{name(v.stop)}</label>)}</fieldset>
    </>}
+   {selectedStop&&day&&<TripConditionHint key={day.date+':'+selectedStop.id} stop={selectedStop} date={day.date} th={th} onClosure={()=>setKind('closure')}/>}
    {repeated&&<p role="status">{l('เหตุการณ์นี้ถูกใช้ปรับแผนแล้ว','This event has already been applied.')}</p>}
    {proposal&&<div aria-live="polite" className="space-y-2 rounded-lg border p-2">
     {proposal.ok===false?<p>{reasons[proposal.reason]}</p>:<>
