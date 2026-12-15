@@ -22,7 +22,7 @@ export default function TripConditionHint({stop,date,th,onClosure}:{stop:Schedul
     <p>{l('พบประกาศปิดทั้งจุดที่ตรงกับวันเดินทาง','A verified site closure matches this date.')}</p>
     <a href={value.source} className="underline" target="_blank" rel="noopener noreferrer">{l('ประกาศทางการ','Official notice')}</a>
     <p>{l('ตรวจเมื่อ','Reviewed')} {value.checkedAt}</p>
-    <button type="button" className="min-h-11 rounded-lg border px-3" onClick={onClosure}>{l('สร้างข้อเสนอจากประกาศปิด','Propose a change from closure')}</button>
+    <button type="button" className="min-h-11 rounded-lg border px-3" onClick={()=>{if(conditionSignal(query.data,place,date).kind==='closure')onClosure();else void query.refetch();}}>{l('สร้างข้อเสนอจากประกาศปิด','Propose a change from closure')}</button>
    </>:value.kind==='rain'?<>
     <p>{l('มีฝนในบางช่วงที่พยากรณ์ ไม่ได้ยืนยันว่าพื้นที่ปิดหรือไม่ปลอดภัย','Rain is forecast in some periods; this does not confirm closure or unsafe conditions.')}</p>
     <a className="underline" href="https://api.met.no/weatherapi/locationforecast/2.0/documentation" target="_blank" rel="noopener noreferrer">MET Norway</a>{' · '}<a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
