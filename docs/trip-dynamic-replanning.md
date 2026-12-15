@@ -1,14 +1,18 @@
-# Phase 9A/B pilot — Dynamic schedule replanning
+# Phase 9 pilot — Dynamic schedule replanning
 
-This branch starts from main, not the unmerged Phase 8A pilot. It is a bounded frontend schedule revision, not a completed Phase 9 or live safety system.
+Based on main with Phase 1–7; Phase 8A (#448) is independently under review. The pilot is deliberately bounded; do not treat it as a completed nationwide safety or live travel system.
 
-## Behavior
-- In the latest active itinerary select a Thai-local trip date, affected day, visit, and user-reported event. Closure, rain, budget and preference events propose skipping that visit; a delay proposes shifting the selected and subsequent visits by 1–180 minutes.
-- The existing time optimizer provides the original schedule. The proposal is pure and is revalidated at apply time. Completed/in-progress visits are protected by Thai-local time; user-marked bookings/completed activities are also protected. Days other than the affected one stay intact. Delays must fit the day, lunch and sourced opening windows. Removing an intermediate visit requires a previously verified directed connecting road and sufficient time; first-stop replacement needs origin evidence and is refused. Unknown travel does not become zero.
-- Apply and undo are explicit. A single revision is kept in component state, with a skipped-stop label. Undo does not imply a closure or risk has cleared. No added external API calls or provider fees, database changes, purchases, or tracking.
-- Map, catalogue, saved itinerary and full-trip ledger remain original, clearly disclosed in the revised schedule. No assumed refunds or freed budget. Revisions are not persisted or applied to historic chat cards.
+## Implemented
+- Select a Thai-local trip date, affected day, visit, and event. Closure, rain, budget and preference events propose skipping a visit; delay shifts the selected and subsequent visits by 1–180 minutes.
+- Preserve completed/in-progress visits, user-marked protected visits, and other days. Refuse missing directed connector evidence, changed origin without evidence, overlapping slots, and shifted visits without current sourced hours. Existing schedule optimizer is reused.
+- Preview, explicitly apply, keep successive revisions, deduplicate identical event keys, and undo the most recent revision. Undo is not proof that a hazard has cleared.
+- Synchronize revised stop list, map and catalogue references on the active plan. Explicit save uses the existing browser-local sanitized stop list; revised dates, exact times, locks, and history are session-only. The map does not claim revised road verification.
+- Preserve original cost reservations and existing itemized expense inputs. No automatic cancellation, refund or cost savings; use the existing expense editor only for checked amounts.
+- On demand, a Phase 8A adapter checks exact named/near-coordinate pilot sites and date, accepts only recent official whole-site closure evidence and provides a separate rain advisory. Stale/partial/mismatched/invalid notices or API outage are not treated as closure or proof of safety. No tracking or polling. The actual endpoint requires Phase 8A deployment. No new paid provider calls or database migrations.
+- Added unit tests and a mobile browser fixture for locked visits, skip, reserved costs and undo.
 
-## Remaining release gates
-- Phase 8A approval/deployment, reviewed-condition adapter with freshness, scope and deduplication; real traffic and transport disruptions require verified data sources. Never infer safety from weather or no notice.
-- Server-authoritative revised itinerary and state/revision contract, protected activity and payment state, verified alternatives from catalogue, road/time/fee validation, budget ledger reconciliation, multi-event processing, consistent map and save/restore. No claims of live booking or cost savings.
-- Browser integration and mobile E2E for the new UI, full CI and Preview review, production smoke after separately approved merge. Unit tests exercise the pure proposal only. No Production changes.
+## Outstanding full Phase 9 acceptance
+- CI and preview must pass on final HEAD, then browser and production verification. Phase 8A must be accepted/deployed for live evidence checks.
+- Catalogue-wide replacement discovery with verified directed route, opening and admission evidence; verified traffic and transit disruptions; event-source auto detection beyond the on-demand pilot.
+- Server-authoritative revision contract, persistent date/time/lock/history restore, actual paid/committed/refunded expense reconciliation, and cross-device support if separately authorized.
+- Explicit approval before Production deployment. No claims of production validation or live booking.
