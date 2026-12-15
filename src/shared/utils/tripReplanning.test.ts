@@ -1,6 +1,6 @@
 import { describe,expect,it } from 'vitest';
 import { optimizeItineraryDay,type ScheduleDay } from './itinerarySchedule';
-import { proposeReplan } from './tripReplanning';
+import { proposeReplan,eventKey,revisedSchedules,revisedItinerary,type AppliedRevision } from './tripReplanning';
 const now=Date.parse('2026-12-15T00:00:00Z');
 const hours={status:'sourced',value:'Mo-Su 09:00-18:00',checkedAt:'2026-12-14T00:00:00Z'};
 const day:ScheduleDay={day:1,stops:[{id:'a',category:'cafe',openingHours:hours},{id:'b',category:'cafe',openingHours:hours},{id:'c',category:'cafe',openingHours:hours}],legs:[{from:'a',to:'b',road:{status:'verified_route',durationMinutes:10}},{from:'b',to:'c',road:{status:'verified_route',durationMinutes:10}}]};
@@ -41,4 +41,39 @@ describe('bounded dynamic replanning',()=>{
   expect(proposeReplan(schedule,day,{kind:'delay',stopId:'a',minutes:5},[],during)).toEqual({ok:false,reason:'protected'});
  });
  it('does not shift into lunch or after the day ends',()=>expect(proposeReplan(schedule,day,{kind:'delay',stopId:'c',minutes:60},[],now)).toEqual({ok:false,reason:'time'}));
+});
+
+describe('revision integration',()=>{
+ it('synchronizes skipped stops and leaves other days untouched',()=>{
+  const result=proposeReplan(schedule,day,{kind:'closure',stopId:'c'},[],now);
+  if(!result.ok)throw Error('fixture must be feasible');
+  const revisions:AppliedRevision[]=[{...result,day:1,kind:'closure',eventKey:eventKey(1,schedule.date,{kind:'closure',stopId:'c'})}];
+  const other={...day,day:2};
+  const resultDays=revisedItinerary([day,other],revisions);
+  expect(resultDays[0].stops?.map(s=>s?.id)).toEqual(['a','b']);
+  expect(resultDays[1]).toBe(other);
+  expect(revisedSchedules([schedule],revisions)[0].blocks).toEqual(result.blocks);
+  expect(revisedItinerary([day,other],[])[0]).toBe(day);
+  expect(day.stops?.length).toBe(3);
+ });
+ it('composes successive changes and undoes only the last change',()=>{
+  const delay={kind:'delay',stopId:'c',minutes:1} as const;
+  const first=proposeReplan(schedule,day,delay,[],now);
+  if(!first.ok)throw Error('fixture must be feasible');
+  const r1:AppliedRevision={...first,day:1,kind:'delay',eventKey:eventKey(1,schedule.date,delay)};
+  const revised=revisedSchedules([schedule],[r1])[0];
+  const second=proposeReplan(revised,day,{kind:'closure',stopId:'c'},[],now);
+  if(!second.ok)throw Error('fixture must be feasible');
+  const r2:AppliedRevision={...second,day:1,kind:'closure',eventKey:eventKey(1,schedule.date,{kind:'closure',stopId:'c'})};
+  expect(revisedItinerary([day],[r1,r2])[0].stops?.map(s=>s?.id)).toEqual(['a','b']);
+  expect(revisedSchedules([schedule],[r1,r2])[0].blocks).toEqual(second.blocks);
+  expect(revisedSchedules([schedule],[r1])[0].blocks).toEqual(first.blocks);
+  expect(revisedItinerary([day],[r1])[0].stops?.length).toBe(3);
+ });
+ it('uses a stable key including date and duration',()=>{
+  const e={kind:'delay',stopId:'a',minutes:15} as const;
+  expect(eventKey(1,schedule.date,e)).toBe(eventKey(1,schedule.date,{...e}));
+  expect(eventKey(1,schedule.date,e)).not.toBe(eventKey(1,schedule.date,{...e,minutes:16}));
+  expect(eventKey(1,schedule.date,e)).not.toBe(eventKey(2,schedule.date,e));
+ });
 });
