@@ -29,4 +29,16 @@ describe('bounded dynamic replanning',()=>{
   expect(result.ok).toBe(true);
   if(result.ok){expect(result.changed).toEqual(['c']);expect(result.blocks.filter(b=>b.kind==='visit'&&b.stop.id!=='c')).toEqual(schedule.blocks.filter(b=>b.kind==='visit'&&b.stop.id!=='c'));}
  });
+ it('connects two retained visits only with verified directed evidence',()=>{
+  const connected:ScheduleDay={...day,scheduleLegs:[{from:'a',to:'c',road:{status:'verified_route',durationMinutes:10}}]};
+  const result=proposeReplan(schedule,connected,{kind:'closure',stopId:'b'},[],now);
+  expect(result.ok).toBe(true);
+  if(result.ok)expect(result.blocks).toContainEqual(expect.objectContaining({kind:'travel',from:expect.objectContaining({id:'a'}),to:expect.objectContaining({id:'c'})}));
+ });
+ it('does not shift a later locked activity',()=>expect(proposeReplan(schedule,day,{kind:'delay',stopId:'b',minutes:1},['c'],now)).toEqual({ok:false,reason:'protected'}));
+ it('does not change an ongoing visit on the same Thai date',()=>{
+  const during=Date.parse('2026-12-16T02:15:00Z');
+  expect(proposeReplan(schedule,day,{kind:'delay',stopId:'a',minutes:5},[],during)).toEqual({ok:false,reason:'protected'});
+ });
+ it('does not shift into lunch or after the day ends',()=>expect(proposeReplan(schedule,day,{kind:'delay',stopId:'c',minutes:60},[],now)).toEqual({ok:false,reason:'time'}));
 });
