@@ -59,3 +59,28 @@ export function proposeReplan(schedule:DaySchedule,day:ScheduleDay,event:ReplanE
  }
  return {ok:true,blocks,removed,changed};
 }
+
+export type AppliedRevision=Extract<ReplanResult,{ok:true}> & {day:number;kind:ReplanEvent['kind'];eventKey:string};
+export function eventKey(day:number,date:string,event:ReplanEvent){
+ return JSON.stringify([day,date,event.kind,event.stopId,event.kind==='delay'?event.minutes:null]);
+}
+export function revisedSchedules(original:DaySchedule[],history:readonly AppliedRevision[]):DaySchedule[]{
+ return original.map(day=>{
+  const latest=history.filter(r=>r.day===day.day).at(-1);
+  return latest?{...day,blocks:latest.blocks}:day;
+ });
+}
+// Retain untimed suggestions, remove only explicitly skipped stops, and order
+// timed stops as shown in the revised schedule. Preserve full catalogue objects.
+export function revisedItinerary<T extends ScheduleDay>(days:T[],history:readonly AppliedRevision[]):T[]{
+ return days.map(day=>{
+  const relevant=history.filter(r=>r.day===day.day);
+  const latest=relevant.at(-1);
+  if(!latest)return day;
+  const removed=new Set(relevant.flatMap(r=>r.removed));
+  const existing=(day.stops??[]).filter((s):s is NonNullable<typeof s>=>!!s&&!removed.has(s.id));
+  const order=visits(latest.blocks).map(v=>v.stop.id);
+  const sorted=[...order.flatMap(id=>existing.filter(s=>s.id===id)),...existing.filter(s=>!order.includes(s.id))];
+  return {...day,stops:sorted};
+ });
+}
