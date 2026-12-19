@@ -77,7 +77,7 @@ const EnhancedLanguageToggle = ({
         size={size === "md" ? "default" : size}
         onClick={() => handleLanguageChange(otherLang?.code || "en")}
         className={`flex items-center gap-2 ${sizeClasses[size]} ${className}`}
-        aria-label={`Switch to ${otherLang?.nativeName}`}
+        aria-label={`${showName ? currentLang?.code.toUpperCase() + " · " : ""}Switch to ${otherLang?.nativeName}`}
         title={`Switch to ${otherLang?.nativeName}`}
       >
         {showFlag && <span className="text-sm" role="img" aria-hidden="true">{currentLang?.flag}</span>}

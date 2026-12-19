@@ -57,6 +57,7 @@ const TAG_TH: Record<string, string> = {
 };
 
 export function localizedCategory(category: string, language: PlaceLanguage): string {
+  if (category === 'attraction') return language === 'th' ? 'สถานที่ท่องเที่ยว' : 'Attraction';
   return language === 'th' ? CATEGORY_TH[category] || category : category;
 }
 
