@@ -8,12 +8,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { toast } from "sonner";
 import { showToast } from "./EnhancedToast";
 import type { AttractionPhotoCredit } from '@/shared/types/attraction';
 import { localizedProvince, localizedDescription, localizedCategory, localizedTag } from '@/shared/i18n/placeLocalization';
 
 interface AttractionCardProps {
-  variant?: "default" | "discovery" | "discovery-compact";
+  variant?: "default" | "home" | "discovery" | "discovery-compact" | "list";
   isNew?: boolean;
   priority?: boolean;
   id: string;
@@ -96,12 +97,35 @@ const AttractionCard = ({
     }
   };
 
+  const th = currentLanguage === "th";
+  const home = variant === "home";
+  const scope = home
+    ? th
+      ? "เก็บไว้จนกว่าจะออกจากหน้านี้"
+      : "Until you leave this page"
+    : th
+      ? "เก็บเฉพาะในแท็บนี้"
+      : "This tab only";
   const handleFavoriteToggle = (e: React.MouseEvent) => {
     e.stopPropagation();
     const newFavoriteState = !isFavorite;
     onFavoriteToggle(id);
-    
-    // Show appropriate toast with undo functionality
+
+    if (variant !== "default") {
+      const added = th ? "เพิ่มในรายการโปรดแล้ว" : "Added to favorites";
+      const removed = th ? "ลบออกจากรายการโปรดแล้ว" : "Removed from favorites";
+      toast.success(newFavoriteState ? added : removed, {
+        id: "favorite-" + id,
+        description: newFavoriteState
+          ? displayName + " · " + scope
+          : displayName,
+        action: {
+          label: th ? "เลิกทำ" : "Undo",
+          onClick: () => onFavoriteToggle(id),
+        },
+      });
+      return;
+    }
     if (newFavoriteState) {
       showToast.addedToFavorites(displayName, () => onFavoriteToggle(id));
     } else {
@@ -109,34 +133,208 @@ const AttractionCard = ({
     }
   };
 
-  if (variant === 'discovery' || variant === 'discovery-compact') return (
-    <article data-testid="attraction-card" className="group relative flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm motion-safe:transition-shadow hover:shadow-md">
-      <div className="relative aspect-[4/3] overflow-hidden bg-muted">
-        <OptimizedImage src={image} alt={displayName} width={480} height={360} loading={priority ? 'eager' : 'lazy'} fetchPriority={priority ? 'high' : 'auto'} sizes={variant === "discovery-compact" ? "(max-width: 767px) 50vw, (max-width: 1279px) 33vw, 25vw" : "(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw"} className="h-full w-full object-cover" unavailableLabel={currentLanguage === 'th' ? 'รูปภาพไม่พร้อมใช้งาน' : 'Image unavailable'} />
-        <button type="button" className="absolute inset-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-primary" onClick={() => onCardClick(id)} aria-label={displayName} />
-        <Button type="button" size="icon" variant="secondary" onClick={handleFavoriteToggle} aria-pressed={isFavorite} aria-label={currentLanguage === 'th' ? (isFavorite ? 'ลบออกจากรายการโปรด' : 'เพิ่มในรายการโปรด') : (isFavorite ? 'Remove from favorites' : 'Add to favorites')} className="absolute right-3 top-3 h-11 w-11 rounded-full bg-background text-foreground shadow-sm">
-          <Heart className={`h-5 w-5 ${isFavorite ? 'fill-primary text-primary' : ''}`} />
-        </Button>
-        {imageCredit && <a href={imageCredit.sourcePage} target="_blank" rel="noopener noreferrer" className="absolute bottom-2 right-2 max-w-[90%] truncate rounded bg-black/80 px-2 py-1 text-xs text-white">© {imageCredit.photographer} · {imageCredit.licenseName}</a>}
-      </div>
-      <div className={variant === "discovery-compact" ? "flex flex-1 min-w-0 flex-col gap-2 p-3" : "flex flex-1 flex-col gap-3 p-4 sm:p-5"}>
-        <span className="w-fit max-w-full break-words rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary">{isNew ? (currentLanguage === "th" ? "เพิ่มใหม่" : "New") : localizedCategory(category, currentLanguage)}</span>
-        <h3 className={variant === "discovery-compact" ? "min-h-10 break-words text-sm font-semibold leading-5 sm:text-base" : "min-h-14 text-lg font-semibold leading-7"}><button className="line-clamp-2 text-left hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" onClick={() => onCardClick(id)} title={displayName}>{displayName}</button></h3>
-        <p className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground"><MapPin className="h-4 w-4 shrink-0" />{onProvinceSelect && province ? (
-          <Link className="min-w-0 break-words underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-            to={`/discover?mode=search&prov=${encodeURIComponent(province)}`}
-            onClick={() => onProvinceSelect(province)}>{displayProvince}</Link>
-        ) : displayProvince}</p>
-        <p className={variant === "discovery-compact" ? "sr-only" : "line-clamp-2 min-h-10 text-sm leading-5 text-muted-foreground"}>{displayDescription}</p>
-        {reviewCount > 0 && rating > 0 && <p className="flex items-center gap-1 text-sm"><Star className="h-4 w-4" />{rating} <span className="text-muted-foreground">({reviewCount} {currentLanguage === 'th' ? 'รีวิว' : 'reviews'})</span></p>}
-        <div className={variant === "discovery-compact" ? "sr-only focus-within:not-sr-only" : "mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3"}>
-          <Button variant="ghost" className="min-h-11 px-0 text-primary" onClick={() => onCardClick(id)}>{currentLanguage === 'th' ? 'ดูรายละเอียด' : 'View details'}<Navigation className="ml-2 h-4 w-4" /></Button>
-          <Button variant="ghost" size="icon" className="h-11 w-11" onClick={handleShare} aria-label={currentLanguage === 'th' ? 'แชร์สถานที่นี้' : 'Share this place'}><Share className="h-4 w-4" /></Button>
+  if (variant !== "default") {
+    const list = variant === "list";
+    const compact = variant === "discovery-compact";
+    const credit = imageCredit && (
+      <span>
+        © {imageCredit.photographer} · {imageCredit.licenseName}
+      </span>
+    );
+    const label = th
+      ? isFavorite
+        ? "ลบออกจากรายการโปรด"
+        : "เพิ่มในรายการโปรด"
+      : isFavorite
+        ? "Remove from favorites"
+        : "Add to favorites";
+    return (
+      <article
+        data-testid="attraction-card"
+        className={
+          list
+            ? "flex min-w-0 items-start gap-3 border-b pb-4 sm:gap-5"
+            : "group flex min-w-0 flex-col"
+        }
+      >
+        <div
+          className={`travel-photo relative overflow-hidden bg-muted ${list ? "aspect-[4/3] w-[36%] shrink-0 max-sm:aspect-square" : "aspect-[4/3]"}`}
+        >
+          <OptimizedImage
+            src={image}
+            alt={displayName}
+            width={480}
+            height={360}
+            loading={priority ? "eager" : "lazy"}
+            fetchPriority={priority ? "high" : "auto"}
+            sizes={
+              list
+                ? "(max-width: 672px) 36vw, 242px"
+                : "(max-width: 359px) 100vw, (max-width: 767px) 50vw, (max-width: 1199px) 33vw, (max-width: 1300px) 25vw, 294px"
+            }
+            className="h-full w-full object-cover"
+            unavailableLabel={th ? "รูปภาพไม่พร้อมใช้งาน" : "Image unavailable"}
+          />
+          <button
+            type="button"
+            className="absolute inset-0"
+            onClick={() => onCardClick(id)}
+            aria-label={displayName}
+          />
+          <Button
+            type="button"
+            size="icon"
+            variant="secondary"
+            onClick={handleFavoriteToggle}
+            aria-pressed={isFavorite}
+            aria-label={label}
+            title={label + " · " + scope}
+            aria-description={scope}
+            className="absolute right-1 top-1 h-11 w-11 rounded-full bg-background text-foreground shadow-sm hover:bg-secondary sm:right-2 sm:top-2"
+          >
+            <Heart className={isFavorite ? "fill-primary text-primary" : ""} />
+          </Button>
+          {imageCredit && (
+            <div
+              className="absolute bottom-1 left-1 max-w-[calc(100%-8px)] truncate rounded-md bg-black/80 px-2 py-1 text-xs text-white"
+              title={imageCredit.photographer + " · " + imageCredit.licenseName}
+            >
+              {imageCredit.sourcePage ? (
+                <a
+                  href={imageCredit.sourcePage}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {credit}
+                </a>
+              ) : (
+                credit
+              )}
+            </div>
+          )}
         </div>
-      </div>
-    </article>
-  );
-
+        <div className={`flex min-w-0 flex-1 flex-col ${list ? "" : "pt-3"}`}>
+          <h3 className="text-base font-semibold leading-snug sm:text-lg">
+            <button
+              type="button"
+              className="line-clamp-2 break-words text-left hover:text-primary [overflow-wrap:anywhere]"
+              onClick={() => onCardClick(id)}
+              title={displayName}
+            >
+              {displayName}
+            </button>
+          </h3>
+          <div
+            data-mascot-avoid
+            className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground"
+          >
+            <span className="flex min-w-0 items-center gap-1">
+              <MapPin size={15} className="shrink-0" />
+              {province ? (
+                <Link
+                  className="min-w-0 break-words py-1 hover:underline"
+                  to={`/discover?mode=search&prov=${encodeURIComponent(province)}`}
+                  onClick={() => onProvinceSelect?.(province)}
+                >
+                  {displayProvince}
+                </Link>
+              ) : (
+                displayProvince
+              )}
+            </span>
+            <span className="min-w-0 break-words text-xs font-medium text-primary">
+              {isNew
+                ? th
+                  ? "เพิ่มใหม่"
+                  : "New"
+                : localizedCategory(category, currentLanguage)}
+            </span>
+          </div>
+          <p
+            data-mascot-avoid
+            className={
+              compact
+                ? "sr-only"
+                : "mt-1 line-clamp-2 break-words text-sm leading-6 text-muted-foreground"
+            }
+          >
+            {displayDescription}
+          </p>
+          {reviewCount > 0 && rating > 0 ? (
+            <p className="flex flex-wrap items-center gap-1 text-sm">
+              <Star size={16} />
+              {rating} ({reviewCount} {th ? "รีวิว" : "reviews"})
+            </p>
+          ) : (
+            home && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {th
+                  ? "ยังไม่มีคะแนนรีวิวที่ยืนยันได้"
+                  : "No verified reviews yet"}
+              </p>
+            )
+          )}
+          {home && tags.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1 text-xs">
+              {tags.slice(0, 3).map((tag, index) => (
+                <span
+                  className="max-w-full break-words rounded-md bg-muted px-2 py-1"
+                  key={index}
+                >
+                  {localizedTag(tag, currentLanguage)}
+                </span>
+              ))}
+              {tags.length > 3 && (
+                <button
+                  className="min-h-6 px-2 text-primary"
+                  onClick={() => onCardClick(id)}
+                >
+                  +{tags.length - 3}
+                </button>
+              )}
+            </div>
+          )}
+          <div className="mt-auto flex flex-wrap items-center justify-between gap-x-1 pt-1">
+            <Button
+              variant="ghost"
+              className="min-h-11 px-0 text-primary"
+              onClick={() => onCardClick(id)}
+            >
+              {th ? "ดูรายละเอียด" : "View details"}
+            </Button>
+            <div className="flex">
+              {home && (
+                <Button
+                  asChild
+                  variant="ghost"
+                  size="icon"
+                  className="h-11 w-11"
+                >
+                  <a
+                    href={"/map/" + encodeURIComponent(id)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={th ? "แผนที่" : "Map"}
+                  >
+                    <MapPin />
+                  </a>
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-11 w-11"
+                onClick={handleShare}
+                aria-label={th ? "แชร์สถานที่นี้" : "Share this place"}
+              >
+                <Share />
+              </Button>
+            </div>
+          </div>
+        </div>
+      </article>
+    );
+  }
   return (
     <article
       data-testid="attraction-card"
@@ -263,7 +461,7 @@ const AttractionCard = ({
                   ({reviewCount.toLocaleString()}{currentLanguage === "th" ? " รีวิว" : " reviews"})
                 </span>
               </div>
-            ) : <span className="text-xs text-muted-foreground">{currentLanguage === 'th' ? 'ยังไม่มีคะแนนที่ยืนยันได้' : 'No verified rating yet'}</span>}
+            ) : <span className="text-xs text-muted-foreground">{currentLanguage === 'th' ? 'ยังไม่มีคะแนนรีวิวที่ยืนยันได้' : 'No verified reviews yet'}</span>}
           </div>
         </div>
 

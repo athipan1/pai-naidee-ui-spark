@@ -6,7 +6,7 @@ import {
 } from "react";
 
 const controls =
-  'button, a[href], input, textarea, select, [role="button"], [role="combobox"], .leaflet-container';
+  'button, a[href], input, textarea, select, [role="button"], [role="combobox"], .leaflet-container, .travel-shell [data-mascot-avoid], .travel-suggestions';
 const modalSelector =
   '[role="dialog"][aria-modal="true"], dialog[open], [data-state="open"][role="dialog"]';
 const gap = 8;
