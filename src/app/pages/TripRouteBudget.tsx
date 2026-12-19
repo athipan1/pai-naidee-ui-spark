@@ -32,8 +32,10 @@ export default function TripRouteBudget({ th, choice, initialBudget, initialOutb
     event.preventDefault();
     const total = parseMoney(budget), fare = parseMoney(outbound);
     const updated = total === null || fare === null ? null : makeRouteLedger(total, fare);
-    if (!updated) {
-      setError(l('กรอกงบรวมมากกว่า 0 และค่าเดินทางที่เป็นตัวเลขไม่เกิน 500,000 บาท',
+    if (!updated || (choice.sellerFare && fare === 0)) {
+      setError(choice.sellerFare && fare === 0
+        ? l('กรอกยอดค่าเดินทางขาไปจริงที่มากกว่า 0 บาท', 'Enter the checked outbound fare greater than 0 THB.')
+        : l('กรอกงบรวมมากกว่า 0 และค่าเดินทางที่เป็นตัวเลขไม่เกิน 500,000 บาท',
         'Enter a positive trip budget and a valid fare of up to 500,000 THB.'));
       return;
     }
@@ -51,7 +53,13 @@ export default function TripRouteBudget({ th, choice, initialBudget, initialOutb
         'กรอกค่าเดินทางขาไปรวมทุกคนและทุกช่วงตามที่เช็กมา ระบบจะยังไม่หักงบจนกว่าจะได้ยอดครบ',
         'Enter the checked outbound fare for everyone and all legs. Nothing is deducted until the amounts are entered.',
       )}</p>
-      {!!knownOutbound&&<p>{l('ขาไปเฉพาะช่วงที่ทราบราคา','Known outbound legs only')}: {amountLabel(knownOutbound)} {l('(ประมาณ ยังไม่ได้หักจากงบ)','(estimate, not deducted yet)')}</p>}
+      {choice.sellerFare && <p className="text-xs text-muted-foreground">{l(
+        'ใช้ยอดรวมขาไปหลังรวมค่าธรรมเนียม และนับเฉพาะผู้เดินทางในทริปนี้ ไม่ต้องรวมขากลับ',
+        'Use the outbound total including fees for your group. Exclude return tickets.',
+      )} <a href={choice.sellerFare.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center underline">
+        {l('กลับไปดูรอบและราคา', 'Return to departures and prices')} · {choice.sellerFare.name}
+      </a></p>}
+      {!!knownOutbound&&!choice.sellerFare&&<p>{l('ขาไปเฉพาะช่วงที่ทราบราคา','Known outbound legs only')}: {amountLabel(knownOutbound)} {l('(ประมาณ ยังไม่ได้หักจากงบ)','(estimate, not deducted yet)')}</p>}
       <label className="block">{l('งบรวมของทริป (บาท)', 'Total trip budget (THB)')}
         <input className={field} inputMode="decimal" value={budget} onChange={e => setBudget(e.target.value)} maxLength={16} required />
       </label>
@@ -64,7 +72,7 @@ export default function TripRouteBudget({ th, choice, initialBudget, initialOutb
     {ledger && <>
       <div aria-live="polite" className="space-y-1">
         <p>{l('งบรวม', 'Trip budget')}: {amountLabel(ledger.total)}</p>
-        <p>{l('หักค่าเดินทางขาไป', 'Outbound transport deducted')}: {amountLabel(ledger.outbound)}{ledger.estimated && l(' (ประมาณ)', ' (estimate)')}</p>
+        <p>{l('หักค่าเดินทางขาไป', 'Outbound transport deducted')}: {amountLabel(ledger.outbound)}{ledger.estimated ? l(' (ประมาณ)', ' (estimate)') : choice.sellerFare ? l(' (ยอดที่คุณกรอก)', ' (entered by you)') : null}</p>
         <p className="font-semibold">{ledger.balance < 0 ? l('เกินงบ', 'Over budget') : l('งบคงเหลือ', 'Budget left')}: {amountLabel(Math.abs(ledger.balance))}</p>
         <p className="text-xs text-muted-foreground">{l('ยอดที่หักเป็นเฉพาะขาไป ยังไม่รวมขากลับ', 'Only the outbound journey has been deducted, not the return.')}</p>
       </div>
@@ -81,7 +89,7 @@ export default function TripRouteBudget({ th, choice, initialBudget, initialOutb
         {l('แก้งบหรือค่าเดินทาง', 'Edit budget or fares')}
       </button>
     </>}
-    {((!ledger&&knownOutbound)||ledger?.estimated)&&!!choice.fareSources?.length&&<ul className="space-y-1 text-xs">
+    {!choice.sellerFare&&((!ledger&&knownOutbound)||ledger?.estimated)&&!!choice.fareSources?.length&&<ul className="space-y-1 text-xs">
      {choice.fareSources.map(source=><li key={source.url}><a href={source.url} target="_blank" rel="noreferrer" className="underline">{l('อ้างอิงราคา','Fare source')} · {source.name}</a></li>)}
     </ul>}
   </section>;

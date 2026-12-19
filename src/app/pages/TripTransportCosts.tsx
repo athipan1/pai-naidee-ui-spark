@@ -65,8 +65,13 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
     const prices=journey.legs.map(leg=>({amount:activeFare(leg,now),source:leg.source}));
     const knownPerPerson=prices.reduce((sum,p)=>sum+(p.amount??0),0);
     const sources=prices.flatMap(p=>p.amount!==null&&p.source?[p.source]:[]);
-    return {id:`${destinationId}:${originId}:${journey.kind}`,title:routeTitle,destinationId,
-     estimatePerPerson:journeyFare(journey,now),knownPerPerson,missingFareCount:prices.filter(p=>p.amount===null).length,
+    // Pilot only: the exact Bangkok through-ticket, never the Rayong feeder or a different Khao Sok stop.
+    const sellerFare = destinationId === 'khao-sok' && originId === 'bangkok' &&
+      journey.kind === 'coach-ticket' && journey.legs.length === 1 &&
+      journey.legs[0].from === 'saiTai' && journey.legs[0].to === 'khaoSokPavilion' &&
+      journey.legs[0].source?.name === 'BusX' ? journey.legs[0].source : undefined;
+    return {sellerFare,id:`${destinationId}:${originId}:${journey.kind}`,title:routeTitle,destinationId,
+     estimatePerPerson:sellerFare ? null : journeyFare(journey,now),knownPerPerson,missingFareCount:prices.filter(p=>p.amount===null).length,
      fareSources:Array.from(new Map(sources.map(src=>[src.url,src])).values())};
   }):[];
   const pick = (next: 'car' | 'motorcycle') => {
@@ -98,7 +103,7 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
           {journeys.map((journey,index) => {
             const choice=routeOptions[index];
             const routeTitle=choice.title;
-            const fareTotal = journeyFare(journey, now);
+            const fareTotal = choice.sellerFare ? null : journeyFare(journey, now);
             const hasFeeder = journey.kind === 'coach-ticket' && journey.legs.length > 1;
             const separate = journey.legs.filter(leg => leg.phase === 'trunk').length>1;
             const ferry = journey.legs.some(leg=>leg.mode==='ferry');
@@ -114,7 +119,7 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
                 <h3 className="text-base font-semibold">{routeTitle}</h3>
                 {(fareTotal === null || hasFeeder || separate) && <div className="flex min-w-0 flex-wrap gap-1.5">
                   {fareTotal === null && <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
-                    {l('เช็กราคาบางช่วง', 'Check some fares')}
+                    {choice.sellerFare ? l('ดูราคาที่ผู้ขาย', 'See seller price') : l('เช็กราคาบางช่วง', 'Check some fares')}
                   </span>}
                   {(hasFeeder||separate) && <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-800 dark:bg-slate-800 dark:text-slate-100">
                     {l('จองแยก 2 ช่วง', '2 separate bookings')}
@@ -122,6 +127,16 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
                 </div>}
               </div>
               <p className="text-sm text-muted-foreground">{shortRoute}</p>
+              {choice.sellerFare && <div className="space-y-1 text-sm">
+                <p className="font-medium">{transportGraph.hubs.saiTai.name[locale]} → {transportGraph.hubs.khaoSokPavilion.name[locale]}</p>
+                <p className="text-xs text-muted-foreground">{l(
+                  'ลงที่ศาลาริมทาง ไม่ใช่ที่ทำการอุทยานหรือท่าเรือเขื่อนเชี่ยวหลาน ราคาและที่นั่งขึ้นกับวันที่เดินทาง',
+                  'The roadside pavilion is not the park headquarters or Cheow Lan Lake pier. Fares and seats depend on your date.',
+                )}</p>
+                <a className="inline-flex min-h-11 items-center gap-1 font-medium underline" href={choice.sellerFare.url} target="_blank" rel="noopener noreferrer">
+                  {l('ดูรอบและราคาจริง', 'See departures and current prices')} · {choice.sellerFare.name}<ExternalLink className="size-3 shrink-0" aria-hidden="true" />
+                </a>
+              </div>}
               {fareTotal !== null && <p className="text-xs font-medium">{
                 l(`ขาไปรวมราว ${n(fareTotal)} บาท/คน`, `Estimated outbound total: ${n(fareTotal)} THB per person`)
               }</p>}
@@ -137,7 +152,7 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
                     'รถช่วงแรกไปจุดขึ้นรถทัวร์ต้องจองแยกและเผื่อเวลาต่อรถเอง',
                     'Book the feeder to the coach terminal separately and allow time to connect.',
                   )}</p>}
-                  {fareTotal === null && <p className="text-xs text-muted-foreground">{l(
+                  {fareTotal === null && !choice.sellerFare && <p className="text-xs text-muted-foreground">{l(
                     'ยังรวมค่าเดินทางไม่ได้ ต้องเช็กราคาบางช่วง',
                     'Total unavailable. Check fares for the missing legs.',
                   )}</p>}
@@ -153,14 +168,14 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
                           `เปลี่ยนรถที่ ${transportGraph.hubs[leg.through.via].name.th} โดยไม่ต้องย้ายสถานี`,
                           `Change coaches at ${transportGraph.hubs[leg.through.via].name.en} without changing terminals`,
                         )}</p>}
-                        {fare !== null && <p>{l(`ราว ${n(fare)} บาท/คน`, `About ${n(fare)} THB per person`)}</p>}
+                        {fare !== null && !choice.sellerFare && <p>{l(`ราว ${n(fare)} บาท/คน`, `About ${n(fare)} THB per person`)}</p>}
                         {!!leg.serviceIds?.length&&<p className="text-xs text-muted-foreground">{l('ตัวอย่างขบวนที่จอดทั้งสองสถานี:','Example trains stopping at both stations:')} {leg.serviceIds.join(', ')}</p>}
                         {leg.evidence&&<a href={leg.evidence} target="_blank" rel="noopener noreferrer" className="block text-xs underline">{l('ดูข้อมูลเส้นทางจากผู้ให้บริการ','View operator route information')}</a>}
                         {pierCheck && <p className="text-xs text-muted-foreground">{l(
                           'ลิงก์นี้รวมหลายท่าเรือ เลือกจุดลงท่าเรือซีทราน ดอนสักก่อนจอง',
                           'This link lists several piers. Confirm Seatran Donsak Pier as your drop-off before booking.',
                         )}</p>}
-                        {leg.source && <a className="inline-flex min-h-11 items-center gap-1 text-xs text-muted-foreground underline hover:text-foreground" href={leg.source.url} target="_blank" rel="noopener noreferrer"
+                        {leg.source && !choice.sellerFare && <a className="inline-flex min-h-11 items-center gap-1 text-xs text-muted-foreground underline hover:text-foreground" href={leg.source.url} target="_blank" rel="noopener noreferrer"
                           aria-label={`${pierCheck ? l('เช็กท่าเรือและราคา', 'Check pier and fare') : l('เช็กรอบและราคา', 'Check times and fares')} ${leg.source.name}: ${route}`}>
                           {(pierCheck ? l('เช็กท่าเรือและราคา', 'Check pier and fare') : l('เช็กรอบและราคา', 'Check times and fares'))} · {leg.source.name}<ExternalLink className="size-3 shrink-0" aria-hidden="true" />
                         </a>}

@@ -3,6 +3,7 @@ export type RouteChoice = {
   title: string;
   destinationId: string;
   estimatePerPerson: number | null;
+  sellerFare?: { name: string; url: string };
   knownPerPerson?: number;
   missingFareCount?: number;
   fareSources?: Array<{name:string;url:string}>;
