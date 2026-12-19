@@ -598,3 +598,60 @@ test('Seatran seller handoff is direct and does not show or call disabled fare c
   expect(sellerRequests).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
+
+test('Bangkok Khao Sok direct seller opens separately and uses only the entered group fare', async ({ page, context }) => {
+  const requests: Array<{ budget: number; people: number }> = [];
+  let liveFareRequests = 0;
+  await context.route('https://booking.busx.com/**/718429', route =>
+    route.fulfill({ contentType: 'text/html', body: '<h1>BusX seller fixture</h1>' }));
+  await page.route('**/api/travel/fare-check', route => {
+    liveFareRequests++;
+    return route.fulfill({json:{}});
+  });
+  await page.route('**/api/ai/trip-plan', route => {
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({json:{...chiangMaiPlan,province:'สุราษฎร์ธานี'}});
+  });
+
+  await page.goto('/trip-planner');
+  const chat = page.getByRole('textbox', { name: 'ข้อความถึง PaiNaiDee AI' });
+  const send = page.getByRole('button', { name: 'ส่งข้อความ' });
+  await chat.fill('อยู่กรุงเทพฯ อยากเที่ยวเขาสก สุราษฎร์ธานี ไป 2 คน งบ 5,000 บาท');
+  await send.click();
+  await page.getByRole('button', { name: 'รถสาธารณะ', exact: true }).click();
+  const ticket = page.getByRole('article', { name: 'รถทัวร์ตั๋วเดียวถึงเขาสก' });
+  await expect(ticket.getByText('สายใต้ใหม่ → ศาลาปากทางเข้าเขาสก', { exact: true }).filter({visible:true})).toBeVisible();
+  await expect(ticket.getByText(/ไม่ใช่ที่ทำการอุทยานหรือท่าเรือเขื่อนเชี่ยวหลาน/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth+1)).toBe(true);
+
+  const direct = ticket.getByRole('link', { name: /ดูรอบและราคาจริง.*BusX/ });
+  await expect(direct).toHaveAttribute('href', /^https:\/\/booking\.busx\.com\/bus\/.+\/718429$/);
+  await ticket.getByRole('button', {name:'เลือกเส้นทางนี้',exact:true}).click();
+  const budget = page.getByRole('region', {name:'งบหลังเลือกเส้นทาง'});
+  const fare = budget.getByLabel('ค่าเดินทางขาไปรวมทุกคน (บาท)');
+  await expect(fare).toHaveValue('');
+  await expect(budget.getByText(/งบคงเหลือ:/)).toHaveCount(0);
+  const [seller] = await Promise.all([page.waitForEvent('popup'), direct.click()]);
+  await expect(seller.getByRole('heading', {name:'BusX seller fixture'})).toBeVisible();
+  await seller.close();
+  await expect(fare).toHaveValue('');
+  await fare.fill('0');
+  await budget.getByRole('button', {name:'บันทึกแล้วคำนวณงบ'}).click();
+  await expect(budget.getByRole('alert')).toBeVisible();
+  await fare.fill('๒,๐๐๐');
+  await budget.getByRole('button', {name:'บันทึกแล้วคำนวณงบ'}).click();
+  await expect(budget.getByText('หักค่าเดินทางขาไป: 2,000 บาท (ยอดที่คุณกรอก)')).toBeVisible();
+  await expect(budget.getByText('งบคงเหลือ: 3,000 บาท')).toBeVisible();
+  await chat.fill('อยากเที่ยวธรรมชาติ 2 วัน');
+  await send.click();
+  await expect(page.getByText(/งบหลังหักค่าเดินทางขาไป/)).toBeVisible();
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toMatchObject({budget:3000,people:2});
+
+  await chat.fill('เปลี่ยนเป็น 3 คน');
+  await send.click();
+  await expect(fare).toHaveValue('');
+  await expect(budget.getByText(/งบคงเหลือ:/)).toHaveCount(0);
+  expect(requests).toHaveLength(1);
+  expect(liveFareRequests).toBe(0);
+});
