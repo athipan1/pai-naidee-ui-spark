@@ -130,7 +130,18 @@ test("visible search, real filters, pagination, history, map and favorite surviv
   await expect(search).toHaveValue("");
   await expect(page.getByTestId("discovery-highlights")).toBeVisible();
   await page.getByRole("button", { name: "ดูสถานที่ทั้งหมด", exact: true }).click();
-  const firstCard = page.getByTestId("attraction-card").first();
+  // The rotating feed and the catalogue share card markup. Verify the switch
+  // before reading the first image or opening its detail page.
+  await expect(page).toHaveURL(/[?&]browse=all(?:&|$)/);
+  await expect(page.getByTestId("discovery-highlights")).toHaveCount(0);
+  const catalogue = page.getByRole("region", {
+    name: "ผลการค้นหา 20 รายการ",
+    exact: true,
+  });
+  const firstCard = catalogue.getByTestId("attraction-card").first();
+  await expect(
+    firstCard.getByRole("heading", { name: "จุดหมาย 0", exact: true })
+  ).toBeVisible();
   const image = await firstCard.locator("img").getAttribute("src");
   await firstCard
     .getByRole("button", { name: "ดูรายละเอียด", exact: true })
