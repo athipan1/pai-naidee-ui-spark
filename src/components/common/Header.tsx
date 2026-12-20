@@ -86,6 +86,7 @@ export default function Header({
   const home = th ? "กลับหน้าหลัก" : "Back to home";
   return (
     <header
+      data-mascot-avoid
       className="travel-header sticky top-0 z-50 border-b bg-background safe-area-top"
       onKeyDown={(event) => {
         if (event.key === "Escape" && open) {

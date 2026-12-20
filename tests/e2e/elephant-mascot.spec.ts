@@ -83,6 +83,10 @@ test("the shared assistant can be minimized, hidden, restored and localized", as
   page,
 }) => {
   await page.goto("/");
+  // The launcher moves when the empty fixture replaces the loading grid.
+  await expect(
+    page.getByRole("heading", { name: "ยังไม่มีสถานที่แนะนำ" })
+  ).toBeVisible();
   const launcher = page.getByRole("button", { name: title });
   await launcher.click();
   const panel = page.getByRole("region", { name: title });
@@ -102,12 +106,18 @@ test("the shared assistant can be minimized, hidden, restored and localized", as
   await launcher.click();
   await panel.getByRole("link", { name: "ค้นหาที่เที่ยว" }).click();
   await expect(page).toHaveURL(/\/discover\?mode=search$/);
+  // The URL changes before the lazy Discover route has mounted.
+  const search = page.getByRole("region", {
+    name: "ค้นหาและเลือกหมวดหมู่สถานที่",
+  });
+  await expect(search).toBeVisible();
   await expect(launcher).toHaveAttribute("aria-expanded", "false");
   await launcher.click();
   await page.getByRole("button", { name: "ซ่อนผู้ช่วยเที่ยว" }).click();
   const restore = page.getByRole("button", { name: "แสดงผู้ช่วยเที่ยว" });
   await expect(restore).toBeVisible();
   await page.reload();
+  await expect(search).toBeVisible();
   await restore.click();
   await expect(launcher).toBeVisible();
   await page.getByRole("button", { name: "Switch to English" }).click();
