@@ -81,7 +81,7 @@ const AppContent = () => {
 
 
   // Apply responsive text sizing for better accessibility
-  useResponsiveTextSize();
+  useResponsiveTextSize(pathname === "/" || pathname === "/discover");
 
 
   return (

@@ -167,8 +167,8 @@ test('mobile homepage offers Railway place suggestions and opens selected detail
   });
   await page.goto('/');
   await page.getByRole('combobox', { name: /คุณอยากไปเที่ยวที่ไหน|Where do you want to go/ }).fill('ภูมโน');
-  await expect(page.getByRole('button', { name: /Wat Roi Phra Phutthabat Phu Manorom|วัดรอยพระพุทธบาทภูมโนรมย์/ })).toBeVisible();
-  await page.getByRole('button', { name: /Wat Roi Phra Phutthabat Phu Manorom|วัดรอยพระพุทธบาทภูมโนรมย์/ }).click();
+  await expect(page.getByRole('option', { name: /Wat Roi Phra Phutthabat Phu Manorom|วัดรอยพระพุทธบาทภูมโนรมย์/ })).toBeVisible();
+  await page.getByRole('option', { name: /Wat Roi Phra Phutthabat Phu Manorom|วัดรอยพระพุทธบาทภูมโนรมย์/ }).click();
   await expect(page).toHaveURL(/\/attraction\/curated-wat-phu-manorom/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });
@@ -349,9 +349,10 @@ test('mobile homepage renders loaded photos and honest missing-review and missin
   await page.goto('/');
   // With only two destinations, both belong in the Featured section and should
   // not be repeated in Recommended cards.
-  const featuredCards = page.locator('section[aria-label="Places to explore"] article');
+  const featuredCards = page.getByRole('region', {name:'Places to explore'}).getByRole('article');
   await expect(featuredCards).toHaveCount(2);
-  await expect(page.getByTestId('attraction-card')).toHaveCount(0);
+  await expect(page.getByRole('region', {name:'Recommended places'}).getByRole('article')).toHaveCount(0);
+  await expect(page.getByTestId('attraction-card')).toHaveCount(2);
   const actualImage = featuredCards.first().getByRole('img', { name: /Doi Inthanon|ดอยอินทนนท์/ });
   await actualImage.scrollIntoViewIfNeeded();
   await expect.poll(() => actualImage.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);

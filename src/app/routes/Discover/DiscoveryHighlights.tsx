@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import PlaceGridSkeleton from "@/components/common/PlaceGridSkeleton";
 import AttractionCard from "@/components/common/AttractionCard";
 import { getDiscoveryIndex, getDiscoveryBatch, type DiscoveryEntry } from "@/services/railway-api.service";
 import { uniqueAttractionsById } from "@/shared/utils/uniqueAttractions";
@@ -54,36 +54,112 @@ function DiscoveryFeed({ entries, currentLanguage, favorites, onFavoriteToggle }
     observer.observe(target);
     return ()=>observer.disconnect();
   }, [fetchNextPage, hasNextPage, isFetching, isError]);
-  return <>
-    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-      <label className="flex min-h-11 items-center gap-2">
-        <input type="checkbox" className="h-5 w-5 accent-primary" checked={profile.enabled}
-          onChange={e=>setProfile(setPersonalization(e.target.checked))} />
-        {th ? "แนะนำตามความสนใจของฉัน" : "Personalize my recommendations"}
-      </label>
-      {profile.enabled && <Button variant="ghost" size="sm" onClick={()=>setProfile(setPersonalization(true))}>{th?"รีเซ็ตความสนใจ":"Reset interests"}</Button>}
-    </div>
-    <p className="text-xs text-muted-foreground">{th ? "เปิดเพื่อใช้หมวดหมู่และจังหวัดที่คุณสนใจ เก็บเฉพาะในเบราว์เซอร์นี้ การตั้งค่ามีผลเมื่อกลับมาหน้าสำรวจอีกครั้ง" : "Opt in to use category and province interests stored only in this browser. Changes apply on the next visit."}</p>
-    {batch.isLoading && <Skeleton className="h-64 rounded-xl" />}
-    <div data-testid="discovery-grid" className="grid min-w-0 grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
-      {places.map((place,index)=><AttractionCard key={place.id} {...place} variant="discovery-compact"
-        isNew={freshIds.has(place.id)} priority={index===0} currentLanguage={currentLanguage}
-        isFavorite={favorites.includes(place.id)}
-        onProvinceSelect={province=>recordInterest({province},2)}
-        onFavoriteToggle={id=>{recordInterest(place,favorites.includes(id)?-4:4);onFavoriteToggle(id);}}
-        onCardClick={id=>{recordInterest(place,2);navigate("/attraction/"+encodeURIComponent(id));}} />)}
-    </div>
-    {isError && <div role="alert" className="rounded-xl border p-3 text-sm">
-      {th?"โหลดสถานที่ไม่สำเร็จ":"Could not load places"}
-      <Button variant="link" onClick={()=>void (isFetchNextPageError?fetchNextPage({cancelRefetch:false}):batch.refetch())}>{th?"ลองอีกครั้ง":"Retry"}</Button>
-    </div>}
-    {!batch.isLoading && !isError && !places.length && !hasNextPage && <p>{th?"ยังไม่มีสถานที่เผยแพร่":"No published places yet"}</p>}
-    {hasNextPage && <div ref={sentinel} data-testid="discovery-sentinel" className="min-h-12 text-center text-sm text-muted-foreground" role="status">
-      {isFetching ? (th?"กำลังโหลดสถานที่เพิ่มเติม…":"Loading more places…") : (th?"เลื่อนลงเพื่อดูสถานที่เพิ่มเติม":"Scroll for more places")}
-      {typeof IntersectionObserver==="undefined" && !isFetching && <Button variant="link" onClick={()=>void fetchNextPage({cancelRefetch:false})}>{th?"โหลดเพิ่มเติม":"Load more"}</Button>}
-    </div>}
-    {!hasNextPage && places.length>0 && !isError && <p className="text-center text-sm text-muted-foreground">{th?"ดูครบทุกสถานที่ในชุดนี้แล้ว":"You have reached the end of this set"}</p>}
-  </>;
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <label className="flex min-h-11 items-center gap-2">
+          <input
+            type="checkbox"
+            className="travel-switch"
+            aria-describedby="preferences-info"
+            checked={profile.enabled}
+            onChange={(e) => setProfile(setPersonalization(e.target.checked))}
+          />
+          {th ? "แนะนำตามความสนใจของฉัน" : "Personalize my recommendations"}
+        </label>
+        {profile.enabled && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setProfile(setPersonalization(true))}
+          >
+            {th ? "รีเซ็ตความสนใจ" : "Reset interests"}
+          </Button>
+        )}
+      </div>
+      <p
+        id="preferences-info"
+        data-mascot-avoid
+        className="max-w-2xl text-sm text-muted-foreground"
+      >
+        {th
+          ? "เปิดเพื่อใช้หมวดหมู่และจังหวัดที่คุณสนใจ เก็บเฉพาะในเบราว์เซอร์นี้ การตั้งค่ามีผลเมื่อกลับมาหน้าสำรวจอีกครั้ง"
+          : "Opt in to use category and province interests stored only in this browser. Changes apply on the next visit."}
+      </p>
+      {batch.isLoading && <PlaceGridSkeleton language={currentLanguage} />}
+      <div data-testid="discovery-grid" className="travel-grid">
+        {places.map((place, index) => (
+          <AttractionCard
+            key={place.id}
+            {...place}
+            variant="discovery-compact"
+            isNew={freshIds.has(place.id)}
+            priority={index === 0}
+            currentLanguage={currentLanguage}
+            isFavorite={favorites.includes(place.id)}
+            onProvinceSelect={(province) => recordInterest({ province }, 2)}
+            onFavoriteToggle={(id) => {
+              recordInterest(place, favorites.includes(id) ? -4 : 4);
+              onFavoriteToggle(id);
+            }}
+            onCardClick={(id) => {
+              recordInterest(place, 2);
+              navigate("/attraction/" + encodeURIComponent(id));
+            }}
+          />
+        ))}
+      </div>
+      {isError && (
+        <div role="alert" className="rounded-xl border p-3 text-sm">
+          {th ? "โหลดสถานที่ไม่สำเร็จ" : "Could not load places"}
+          <Button
+            variant="link"
+            onClick={() =>
+              void (isFetchNextPageError
+                ? fetchNextPage({ cancelRefetch: false })
+                : batch.refetch())
+            }
+          >
+            {th ? "ลองอีกครั้ง" : "Retry"}
+          </Button>
+        </div>
+      )}
+      {!batch.isLoading && !isError && !places.length && !hasNextPage && (
+        <p>{th ? "ยังไม่มีสถานที่เผยแพร่" : "No published places yet"}</p>
+      )}
+      {hasNextPage && (
+        <div
+          ref={sentinel}
+          data-testid="discovery-sentinel"
+          className="min-h-12 text-center text-sm text-muted-foreground"
+          role="status"
+        >
+          {isFetching
+            ? th
+              ? "กำลังโหลดสถานที่เพิ่มเติม…"
+              : "Loading more places…"
+            : th
+              ? "เลื่อนลงเพื่อดูสถานที่เพิ่มเติม"
+              : "Scroll for more places"}
+          {typeof IntersectionObserver === "undefined" && !isFetching && (
+            <Button
+              variant="link"
+              onClick={() => void fetchNextPage({ cancelRefetch: false })}
+            >
+              {th ? "โหลดเพิ่มเติม" : "Load more"}
+            </Button>
+          )}
+        </div>
+      )}
+      {!hasNextPage && places.length > 0 && !isError && (
+        <p className="text-center text-sm text-muted-foreground">
+          {th
+            ? "ดูครบทุกสถานที่ในชุดนี้แล้ว"
+            : "You have reached the end of this set"}
+        </p>
+      )}
+    </>
+  );
 }
 export default function DiscoveryHighlights(props: Props) {
   const th=props.currentLanguage==="th";
@@ -100,11 +176,11 @@ export default function DiscoveryHighlights(props: Props) {
   },[snapshot,index.data,index.isFetching,index.isError]);
   return <section data-testid="discovery-highlights" className="min-w-0 space-y-3" aria-labelledby="discovery-heading">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 id="discovery-heading" className="text-lg font-semibold">{th?"ออกไปค้นพบสถานที่ใหม่":"Discover more places"}</h2>
-      <Button variant="outline" size="sm" className="min-h-11" onClick={props.onBrowseAll}>{th?"ดูสถานที่ทั้งหมด":"Browse all places"}</Button>
+      <h2 id="discovery-heading" className="travel-heading">{th?"ออกไปค้นพบสถานที่ใหม่":"Discover more places"}</h2>
+      <Button variant="ghost" size="sm" className="min-h-11 px-1 text-primary" onClick={props.onBrowseAll}>{th?"ดูสถานที่ทั้งหมด":"Browse all places"}</Button>
     </div>
     {snapshot ? <DiscoveryFeed {...props} entries={snapshot}/> : index.isError ?
       <div role="alert">{th?"ยังโหลดคำแนะนำไม่ได้":"Recommendations unavailable"} <Button variant="link" onClick={()=>void index.refetch()}>{th?"ลองอีกครั้ง":"Retry"}</Button></div> :
-      <Skeleton className="h-64 rounded-xl"/>}
+      <PlaceGridSkeleton language={props.currentLanguage}/>}
   </section>;
 }
