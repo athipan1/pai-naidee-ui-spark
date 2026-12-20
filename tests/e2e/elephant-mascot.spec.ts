@@ -27,6 +27,22 @@ const plan = {
   ],
 };
 
+async function expectClearOfNavigation(
+  page: Page,
+  box: { y: number; height: number }
+) {
+  // The bottom bar moves into the sticky header on wide screens.
+  if (page.viewportSize()!.width < 1024) {
+    const nav = page.getByRole("navigation", { name: "เมนูด้านล่าง" });
+    await expect(nav).toBeVisible();
+    expect(box.y + box.height).toBeLessThan((await nav.boundingBox())!.y);
+  } else {
+    const header = await page.getByRole("banner").boundingBox();
+    expect(box.y).toBeGreaterThanOrEqual(header!.y + header!.height);
+    expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+  }
+}
+
 function homePlannerLink(page: Page) {
   return page
     .getByRole("navigation", { name: "ทางลัดวางแผนเที่ยว" })
@@ -34,7 +50,9 @@ function homePlannerLink(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.route("**/api/ai/trip-intent", (route) => route.fulfill({ json: { patch: {}, source: "fallback" } }));
+  await page.route("**/api/ai/trip-intent", (route) =>
+    route.fulfill({ json: { patch: {}, source: "fallback" } })
+  );
   await page.route("https://fonts.googleapis.com/**", (route) => route.abort());
   await page.route("https://fonts.gstatic.com/**", (route) => route.abort());
   await page.route("**/api/**", (route) => {
@@ -74,9 +92,8 @@ test("the shared assistant can be minimized, hidden, restored and localized", as
   ).toBeFocused();
   // Expanded assistant has one close control and no duplicate launcher.
   await expect(launcher).toHaveCount(0);
-  const nav = await page.locator("nav").last().boundingBox();
   const panelBounds = await panel.boundingBox();
-  expect(panelBounds!.y + panelBounds!.height).toBeLessThan(nav!.y);
+  await expectClearOfNavigation(page, panelBounds!);
   await page.mouse.click(8, 130);
   await expect(panel).toBeHidden();
   await launcher.click();
@@ -194,9 +211,18 @@ test("accepts an English draft and sends the canonical province code", async ({
   const prompt = "Plan a trip to Chiang Mai for 3 days, budget 6000 baht";
   await page.route("**/api/ai/trip-plan", (route) => {
     const request = route.request().postDataJSON();
-    expect(request).toMatchObject({ province: "เชียงใหม่", days: 3, people: 1, budget: 6000 });
+    expect(request).toMatchObject({
+      province: "เชียงใหม่",
+      days: 3,
+      people: 1,
+      budget: 6000,
+    });
     expect(JSON.parse(request.message)).toMatchObject({
-      province: "เชียงใหม่", days: 3, people: 1, budget: 6000, waypoints: [],
+      province: "เชียงใหม่",
+      days: 3,
+      people: 1,
+      budget: 6000,
+      waypoints: [],
     });
     return route.fulfill({ json: plan });
   });
@@ -400,9 +426,8 @@ test("peeks above navigation, retracts after the greeting and does not greet aga
     "data-observed-peek",
     /entering/
   );
-  const nav = await page.locator("nav").last().boundingBox();
   const bounds = await bubble.boundingBox();
-  expect(bounds!.y + bounds!.height).toBeLessThan(nav!.y);
+  await expectClearOfNavigation(page, bounds!);
   const planner = homePlannerLink(page);
   await expect(planner).toBeVisible();
   const primaryAction = await planner.boundingBox();
@@ -487,14 +512,18 @@ for (const target of ["island", "search", "hero", "navigation"] as const) {
     await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
     const control =
       target === "island"
-        ? page.getByRole("button", { name: "Search for เกาะ", exact: true })
+        ? page.getByRole("button", { name: "เกาะ", exact: true })
         : target === "search"
           ? page.getByRole("combobox", { name: "คุณอยากไปเที่ยวที่ไหน?" })
           : target === "hero"
             ? homePlannerLink(page)
             : page
-                .locator("nav")
-                .last()
+                .getByRole("navigation", {
+                  name:
+                    page.viewportSize()!.width < 1024
+                      ? "เมนูด้านล่าง"
+                      : "ทางลัดวางแผนเที่ยว",
+                })
                 .getByRole("link", { name: "สำรวจ", exact: true });
     await expect(control).toBeVisible();
     await control.evaluate((element) =>

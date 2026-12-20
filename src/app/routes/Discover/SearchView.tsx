@@ -6,10 +6,12 @@ import {
   X,
   Map,
   Grid3X3,
+  LayoutGrid,
   List,
   MapPin,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import PlaceGridSkeleton from "@/components/common/PlaceGridSkeleton";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import AttractionCard from "@/components/common/AttractionCard";
@@ -22,7 +24,7 @@ import {
 } from "@/services/railway-api.service";
 import { localizedCategory } from "@/shared/i18n/placeLocalization";
 import { uniqueAttractionsById } from "@/shared/utils/uniqueAttractions";
-import { RateLimitError } from '@/shared/utils/retryAfter';
+import { RateLimitError } from "@/shared/utils/retryAfter";
 const ResultsMap = lazy(() => import("./ResultsMap"));
 
 interface SearchViewProps {
@@ -74,15 +76,24 @@ export default function SearchView({
   useEffect(() => {
     setDraft(query);
   }, [query]);
-  const showDiscovery = !query.trim() && !category && !province && page === 1 && !params.has("view") && params.get("browse") !== "all";
+  const showDiscovery =
+    !query.trim() &&
+    !category &&
+    !province &&
+    page === 1 &&
+    !params.has("view") &&
+    params.get("browse") !== "all";
   const pageSize = 20;
-  const { data, error, isLoading, refetch } = useAttractions({
-    page,
-    limit: pageSize,
-    search: query || undefined,
-    category: category || undefined,
-    province: province || undefined,
-  }, { enabled: !showDiscovery });
+  const { data, error, isLoading, refetch } = useAttractions(
+    {
+      page,
+      limit: pageSize,
+      search: query || undefined,
+      category: category || undefined,
+      province: province || undefined,
+    },
+    { enabled: !showDiscovery }
+  );
   const facets = useQuery({
     queryKey: ["places", "facets"],
     queryFn: ({ signal }) => getRailwayPlaceFacets(signal),
@@ -90,6 +101,9 @@ export default function SearchView({
   });
   const categories = facets.data?.categories ?? [];
   const provinces = facets.data?.provinces ?? [];
+  const [expanded, setExpanded] = useState(false);
+  const featuredCategories = categories.slice(0, 2);
+  const visibleCategories = expanded ? categories : featuredCategories;
   const nearbyMatches = useQuery({
     queryKey: ["places", "search-alternatives", query],
     queryFn: ({ signal }) => getRailwayPlaceSuggestions(query, signal),
@@ -104,18 +118,25 @@ export default function SearchView({
   const suggestions = (nearbyMatches.data ?? []).filter(
     (place) =>
       (!province || province === place.province) &&
-      (!category || [place.category, ...(place.categories || [])].includes(category))
+      (!category ||
+        [place.category, ...(place.categories || [])].includes(category))
   );
-  const results = useMemo(() => uniqueAttractionsById(data?.attractions ?? []), [data?.attractions]);
+  const results = useMemo(
+    () => uniqueAttractionsById(data?.attractions ?? []),
+    [data?.attractions]
+  );
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   useEffect(() => {
     if (!data || isLoading || page <= totalPages) return;
-    setParams(previous => {
-      const next = new URLSearchParams(previous);
-      next.set('page', String(totalPages));
-      return next;
-    }, { replace: true });
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.set("page", String(totalPages));
+        return next;
+      },
+      { replace: true }
+    );
   }, [data, isLoading, page, totalPages, setParams]);
   const updateParam = (name: string, value: string) => {
     const next = new URLSearchParams(params);
@@ -124,7 +145,9 @@ export default function SearchView({
   };
   const clearAll = () => {
     const next = new URLSearchParams(params);
-    ["q", "cat", "category", "prov", "page", "browse", "view"].forEach((key) => next.delete(key));
+    ["q", "cat", "category", "prov", "page", "browse", "view"].forEach((key) =>
+      next.delete(key)
+    );
     next.set("mode", "search");
     setDraft("");
     setParams(next);
@@ -143,33 +166,47 @@ export default function SearchView({
     });
 
   const cards = results.map((attraction, index) => (
-              <AttractionCard
-                key={attraction.id}
-                {...attraction}
-                variant="discovery"
-                priority={index === 0}
-                currentLanguage={currentLanguage}
-                isFavorite={favorites.includes(attraction.id)}
-                onProvinceSelect={province => recordInterest({ province }, 2)}
-                onFavoriteToggle={id => { recordInterest(attraction, favorites.includes(id) ? -4 : 4); toggleFavorite(id); }}
-                onCardClick={(id) => { recordInterest(attraction, 2); navigate(`/attraction/${encodeURIComponent(id)}`); }}
-              />
-            ));
+    <AttractionCard
+      key={attraction.id}
+      {...attraction}
+      variant={view === "list" ? "list" : "discovery"}
+      priority={index === 0}
+      currentLanguage={currentLanguage}
+      isFavorite={favorites.includes(attraction.id)}
+      onProvinceSelect={(province) => recordInterest({ province }, 2)}
+      onFavoriteToggle={(id) => {
+        recordInterest(attraction, favorites.includes(id) ? -4 : 4);
+        toggleFavorite(id);
+      }}
+      onCardClick={(id) => {
+        recordInterest(attraction, 2);
+        navigate(`/attraction/${encodeURIComponent(id)}`);
+      }}
+    />
+  ));
 
   return (
-    <div className="space-y-5 px-4 pb-4 sm:px-6 lg:px-8">
+    <div className="travel-wrap space-y-5 pb-4">
       <section
-        className="space-y-4 rounded-2xl border border-border/60 bg-card p-3 shadow-sm sm:p-5"
-        aria-label={th ? "ค้นหาและเลือกหมวดหมู่สถานที่" : "Search and choose a place category"}
+        className="space-y-4"
+        aria-label={
+          th
+            ? "ค้นหาและเลือกหมวดหมู่สถานที่"
+            : "Search and choose a place category"
+        }
       >
         <form
           role="search"
-          className="flex gap-2"
+          className="travel-search max-w-3xl"
           onSubmit={(event) => {
             event.preventDefault();
             recordSearchInterest(draft, categories, provinces);
-            const matchedCategory = categories.find(name => localizedCategory(name,currentLanguage) === draft.trim());
-            if (matchedCategory && matchedCategory !== draft.trim()) recordInterest({category:matchedCategory},2);
+            const matchedCategory = categories.find(
+              (name) =>
+                localizedCategory(name, currentLanguage) === draft.trim()
+            );
+            if (matchedCategory && matchedCategory !== draft.trim())
+              recordInterest({ category: matchedCategory }, 2);
             onSearch(draft.trim());
           }}
         >
@@ -187,7 +224,7 @@ export default function SearchView({
               maxLength={120}
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
-              className="h-12 rounded-xl pl-10 pr-11 [&::-webkit-search-cancel-button]:hidden"
+              className="travel-input pl-10 pr-11 [&::-webkit-search-cancel-button]:hidden"
             />
             {draft && (
               <Button
@@ -205,12 +242,18 @@ export default function SearchView({
               </Button>
             )}
           </div>
-          <Button type="submit" className="h-12 rounded-xl px-4 sm:px-6">
-            {th ? "ค้นหา" : "Search"}
+          <Button
+            type="submit"
+            className="travel-submit"
+            size="icon"
+            aria-label={th ? "ค้นหา" : "Search"}
+          >
+            <Search />
           </Button>
         </form>
         <div
-          className="flex flex-wrap items-center gap-2"
+          className="travel-chips flex flex-wrap items-center gap-2"
+          id="place-categories"
           role="group"
           aria-label={th ? "หมวดหมู่สถานที่" : "Place categories"}
         >
@@ -222,23 +265,42 @@ export default function SearchView({
           >
             {th ? "ทั้งหมด" : "All"}
           </Button>
-          {categories.map((name) => (
+          {visibleCategories.map((name) => (
             <Button
               key={name}
               variant={category === name ? "default" : "outline"}
               className="min-h-11 rounded-full"
               aria-pressed={category === name}
-              onClick={() => { recordInterest({category:name}, 2); onFiltersChange?.({ category: name, province }); }}
+              onClick={() => {
+                recordInterest({ category: name }, 2);
+                onFiltersChange?.({ category: name, province });
+              }}
             >
               {localizedCategory(name, currentLanguage)}
             </Button>
           ))}
+          {categories.length > featuredCategories.length && (
+            <Button
+              variant="outline"
+              className="min-h-11 rounded-full"
+              aria-expanded={expanded}
+              aria-controls="place-categories"
+              onClick={() => setExpanded((value) => !value)}
+            >
+              <LayoutGrid />
+              {expanded
+                ? th
+                  ? "ย่อหมวด"
+                  : "Fewer"
+                : th
+                  ? "ทุกหมวด"
+                  : "Categories"}
+            </Button>
+          )}
         </div>
         {facets.isError && (
           <div className="text-sm text-destructive" role="alert">
-            {th
-              ? "โหลดหมวดหมู่ไม่สำเร็จ"
-              : "Could not load categories."}
+            {th ? "โหลดหมวดหมู่ไม่สำเร็จ" : "Could not load categories."}
             <Button variant="link" onClick={() => facets.refetch()}>
               {th ? "ลองอีกครั้ง" : "Retry categories"}
             </Button>
@@ -246,203 +308,230 @@ export default function SearchView({
         )}
       </section>
       {showDiscovery ? (
-        <DiscoveryHighlights currentLanguage={currentLanguage} favorites={favorites}
-          onFavoriteToggle={toggleFavorite} onBrowseAll={() => updateParam("browse", "all")} />
-      ) : <>
-      {(query || category || province) && (
-        <div
-          className="flex flex-wrap gap-2 text-sm"
-          aria-label={th ? "ตัวกรองที่เลือก" : "Active filters"}
-        >
-          {query && (
-            <span className="max-w-full break-words rounded-lg border bg-card px-3 py-2">
-              “{query}”
-            </span>
-          )}
-          {province && (
-            <span className="rounded-lg border bg-card px-3 py-2">
-              {province}
-            </span>
-          )}
-          {category && (
-            <span className="rounded-lg border bg-card px-3 py-2">
-              {localizedCategory(category, currentLanguage)}
-            </span>
-          )}
-        </div>
-      )}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="font-semibold" aria-live="polite">
-            {isLoading
-              ? th
-                ? "กำลังค้นหา…"
-                : "Searching…"
-              : error
-                ? th
-                  ? "โหลดสถานที่ไม่สำเร็จ"
-                  : "Unable to load places"
-                : th
-                  ? `พบ ${total.toLocaleString("th-TH")} สถานที่`
-                  : `${total.toLocaleString("en-US")} places found`}
-          </h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {th ? "เรียงตามลำดับของแหล่งข้อมูล" : "In catalogue order"}
-          </p>
-        </div>
-        <div
-          className="flex rounded-xl border border-border bg-card p-1"
-          role="group"
-          aria-label={th ? "รูปแบบการแสดงผล" : "View mode"}
-        >
-          {(
-            [
-              { value: "grid", icon: Grid3X3, th: "ตาราง", en: "Grid view" },
-              { value: "list", icon: List, th: "รายการ", en: "List view" },
-              { value: "map", icon: Map, th: "แผนที่", en: "Map view" },
-            ] as const
-          ).map((item) => (
-            <Button
-              key={item.value}
-              variant={view === item.value ? "default" : "ghost"}
-              className="h-11 gap-2 rounded-lg px-3"
-              aria-label={th ? `มุมมอง${item.th}` : item.en}
-              aria-pressed={view === item.value}
-              onClick={() => updateParam("view", item.value)}
+        <DiscoveryHighlights
+          currentLanguage={currentLanguage}
+          favorites={favorites}
+          onFavoriteToggle={toggleFavorite}
+          onBrowseAll={() => updateParam("browse", "all")}
+        />
+      ) : (
+        <>
+          {(query || category || province) && (
+            <div
+              className="flex flex-wrap gap-2 text-sm"
+              aria-label={th ? "ตัวกรองที่เลือก" : "Active filters"}
             >
-              <item.icon className="h-4 w-4" />
-              <span className="hidden sm:inline">
-                {th ? item.th : item.en.replace(" view", "")}
-              </span>
-            </Button>
-          ))}
-        </div>
-      </div>
-      <div aria-busy={isLoading}>
-        {isLoading ? (
-          <div role="status">
-            <span className="sr-only">
-              {th ? "กำลังโหลดสถานที่" : "Loading places"}
-            </span>
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {Array.from({ length: 4 }, (_, index) => (
-                <Skeleton key={index} className="h-96 rounded-2xl" />
+              {query && (
+                <span className="max-w-full break-words rounded-lg border bg-card px-3 py-2">
+                  “{query}”
+                </span>
+              )}
+              {province && (
+                <span className="rounded-lg border bg-card px-3 py-2">
+                  {province}
+                </span>
+              )}
+              {category && (
+                <span className="rounded-lg border bg-card px-3 py-2">
+                  {localizedCategory(category, currentLanguage)}
+                </span>
+              )}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-semibold" aria-live="polite">
+                {isLoading
+                  ? th
+                    ? "กำลังค้นหา…"
+                    : "Searching…"
+                  : error
+                    ? th
+                      ? "โหลดสถานที่ไม่สำเร็จ"
+                      : "Unable to load places"
+                    : th
+                      ? `พบ ${total.toLocaleString("th-TH")} สถานที่`
+                      : `${total.toLocaleString("en-US")} places found`}
+              </h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {th ? "เรียงตามลำดับของแหล่งข้อมูล" : "In catalogue order"}
+              </p>
+            </div>
+            <div
+              className="flex rounded-xl border border-border bg-card p-1"
+              role="group"
+              aria-label={th ? "รูปแบบการแสดงผล" : "View mode"}
+            >
+              {(
+                [
+                  {
+                    value: "grid",
+                    icon: Grid3X3,
+                    th: "ตาราง",
+                    en: "Grid view",
+                  },
+                  { value: "list", icon: List, th: "รายการ", en: "List view" },
+                  { value: "map", icon: Map, th: "แผนที่", en: "Map view" },
+                ] as const
+              ).map((item) => (
+                <Button
+                  key={item.value}
+                  variant={view === item.value ? "default" : "ghost"}
+                  className="h-11 gap-2 rounded-lg px-3"
+                  aria-label={th ? `มุมมอง${item.th}` : item.en}
+                  aria-pressed={view === item.value}
+                  onClick={() => updateParam("view", item.value)}
+                >
+                  <item.icon className="h-4 w-4" />
+                  <span className="hidden sm:inline">
+                    {th ? item.th : item.en.replace(" view", "")}
+                  </span>
+                </Button>
               ))}
             </div>
           </div>
-        ) : error ? (
-          <section
-            role="alert"
-            className="rounded-2xl border bg-card p-8 text-center"
-          >
-            <h3 className="text-lg font-semibold">
-              {th ? "ยังโหลดสถานที่ไม่ได้" : "Could not load places"}
-            </h3>
-            <p className="my-3 text-muted-foreground">
-              {th
-                ? "ตรวจสอบการเชื่อมต่อ แล้วลองอีกครั้ง"
-                : "Check your connection and try again."}
-            </p>
-            <Button onClick={() => refetch()}>
-              {th ? "ลองอีกครั้ง" : "Retry"}
-            </Button>
-          </section>
-        ) : results.length === 0 ? (
-          <section className="rounded-2xl border border-dashed bg-card px-4 py-12 text-center">
-            <Search className="mx-auto mb-4 h-8 w-8 text-muted-foreground" />
-            <h3 className="text-lg font-semibold">
-              {th ? "ไม่พบผลการค้นหา" : "No results found"}
-            </h3>
-            <p className="my-3 text-muted-foreground">
-              {th
-                ? "ลองเปลี่ยนคำค้นหา จังหวัด หรือประเภทสถานที่"
-                : "Try another name, province, or place type."}
-            </p>
-            {nearbyMatches.isLoading && (
-              <p role="status">
-                {th ? "กำลังค้นหาชื่อใกล้เคียง…" : "Looking for similar names…"}
-              </p>
-            )}
-            {!!suggestions.length && (
-              <div className="mx-auto mt-5 max-w-lg space-y-2 text-left">
-                <h4 className="font-medium">
-                  {th ? "ชื่อสถานที่ใกล้เคียง" : "Similar place names"}
-                </h4>
-                {suggestions.map((place) => (
-                  <Button
-                    key={place.id}
-                    variant="outline"
-                    className="h-auto min-h-11 w-full justify-start whitespace-normal text-left"
-                    onClick={() =>
-                      navigate(`/attraction/${encodeURIComponent(place.id)}`)
+          <div aria-busy={isLoading}>
+            {isLoading ? (
+              <PlaceGridSkeleton
+                language={currentLanguage}
+                list={view === "list"}
+              />
+            ) : error ? (
+              <section
+                role="alert"
+                className="rounded-2xl border bg-card p-8 text-center"
+              >
+                <h3 className="text-lg font-semibold">
+                  {th ? "ยังโหลดสถานที่ไม่ได้" : "Could not load places"}
+                </h3>
+                <p className="my-3 text-muted-foreground">
+                  {th
+                    ? "ตรวจสอบการเชื่อมต่อ แล้วลองอีกครั้ง"
+                    : "Check your connection and try again."}
+                </p>
+                <Button onClick={() => refetch()}>
+                  {th ? "ลองอีกครั้ง" : "Retry"}
+                </Button>
+              </section>
+            ) : results.length === 0 ? (
+              <section className="rounded-2xl border border-dashed bg-card px-4 py-12 text-center">
+                <Search className="mx-auto mb-4 h-8 w-8 text-muted-foreground" />
+                <h3 className="text-lg font-semibold">
+                  {th ? "ไม่พบผลการค้นหา" : "No results found"}
+                </h3>
+                <p className="my-3 text-muted-foreground">
+                  {th
+                    ? "ลองเปลี่ยนคำค้นหา จังหวัด หรือประเภทสถานที่"
+                    : "Try another name, province, or place type."}
+                </p>
+                {nearbyMatches.isLoading && (
+                  <p role="status">
+                    {th
+                      ? "กำลังค้นหาชื่อใกล้เคียง…"
+                      : "Looking for similar names…"}
+                  </p>
+                )}
+                {!!suggestions.length && (
+                  <div className="mx-auto mt-5 max-w-lg space-y-2 text-left">
+                    <h4 className="font-medium">
+                      {th ? "ชื่อสถานที่ใกล้เคียง" : "Similar place names"}
+                    </h4>
+                    {suggestions.map((place) => (
+                      <Button
+                        key={place.id}
+                        variant="outline"
+                        className="h-auto min-h-11 w-full justify-start whitespace-normal text-left"
+                        onClick={() =>
+                          navigate(
+                            `/attraction/${encodeURIComponent(place.id)}`
+                          )
+                        }
+                      >
+                        {th ? place.nameLocal || place.name : place.name} ·{" "}
+                        {place.province}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+              </section>
+            ) : view === "map" ? (
+              <section className="space-y-3">
+                <p className="flex items-start gap-2 text-sm text-muted-foreground">
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
+                  {th
+                    ? "แผนที่แสดงสถานที่ในหน้านี้เท่านั้น สถานที่ที่ไม่มีพิกัดดูได้ในรายการ"
+                    : "The map shows this result page only. Places without coordinates remain in the list."}
+                </p>
+                <div className="grid items-start gap-5 lg:grid-cols-2">
+                  <section
+                    className="hidden max-h-[min(65svh,600px)] grid-cols-1 gap-4 overflow-y-auto rounded-2xl p-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary lg:grid xl:grid-cols-2"
+                    tabIndex={0}
+                    aria-label={
+                      th ? "รายการสถานที่บนแผนที่" : "Places on this map"
                     }
                   >
-                    {th ? place.nameLocal || place.name : place.name} ·{" "}
-                    {place.province}
-                  </Button>
-                ))}
-              </div>
-            )}
-          </section>
-        ) : view === "map" ? (
-          <section className="space-y-3">
-            <p className="flex items-start gap-2 text-sm text-muted-foreground">
-              <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
-              {th
-                ? "แผนที่แสดงสถานที่ในหน้านี้เท่านั้น สถานที่ที่ไม่มีพิกัดดูได้ในรายการ"
-                : "The map shows this result page only. Places without coordinates remain in the list."}
-            </p>
-            <div className="grid items-start gap-5 lg:grid-cols-2">
-              <section className="hidden max-h-[min(65svh,600px)] grid-cols-1 gap-4 overflow-y-auto rounded-2xl p-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary lg:grid xl:grid-cols-2" tabIndex={0} aria-label={th ? 'รายการสถานที่บนแผนที่' : 'Places on this map'}>
+                    {cards}
+                  </section>
+                  <Suspense
+                    fallback={<Skeleton className="h-96 rounded-2xl" />}
+                  >
+                    <ResultsMap
+                      places={results}
+                      currentLanguage={currentLanguage}
+                    />
+                  </Suspense>
+                </div>
+              </section>
+            ) : (
+              <section
+                aria-label={
+                  th
+                    ? `ผลการค้นหา ${results.length} รายการ`
+                    : `Search results ${results.length} items`
+                }
+                className={
+                  view === "list"
+                    ? "mx-auto grid max-w-2xl grid-cols-1 gap-5"
+                    : "travel-grid"
+                }
+              >
                 {cards}
               </section>
-              <Suspense fallback={<Skeleton className="h-96 rounded-2xl" />}>
-                <ResultsMap places={results} currentLanguage={currentLanguage} />
-              </Suspense>
-            </div>
-          </section>
-        ) : (
-          <section
-            aria-label={
-              th
-                ? `ผลการค้นหา ${results.length} รายการ`
-                : `Search results ${results.length} items`
-            }
-            className={`grid gap-5 ${view === "list" ? "mx-auto max-w-2xl grid-cols-1" : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"}`}
-          >
-            {cards}
-          </section>
-        )}
-      </div>
-      {totalPages > 1 && !error && (
-        <nav
-          aria-label={th ? "หน้าผลการค้นหา" : "Search result pages"}
-          className="flex flex-wrap items-center justify-center gap-3 py-4"
-        >
-          <Button
-            variant="outline"
-            className="min-h-11"
-            disabled={page <= 1 || isLoading}
-            onClick={() => updateParam("page", String(page - 1))}
-          >
-            {th ? "ก่อนหน้า" : "Previous"}
-          </Button>
-          <span className="text-sm text-muted-foreground" aria-live="polite">
-            {th
-              ? `หน้า ${page} จาก ${totalPages}`
-              : `Page ${page} of ${totalPages}`}
-          </span>
-          <Button
-            variant="outline"
-            className="min-h-11"
-            disabled={page >= totalPages || isLoading}
-            onClick={() => updateParam("page", String(page + 1))}
-          >
-            {th ? "ถัดไป" : "Next"}
-          </Button>
-        </nav>
+            )}
+          </div>
+          {totalPages > 1 && !error && (
+            <nav
+              aria-label={th ? "หน้าผลการค้นหา" : "Search result pages"}
+              className="flex flex-wrap items-center justify-center gap-3 py-4"
+            >
+              <Button
+                variant="outline"
+                className="min-h-11"
+                disabled={page <= 1 || isLoading}
+                onClick={() => updateParam("page", String(page - 1))}
+              >
+                {th ? "ก่อนหน้า" : "Previous"}
+              </Button>
+              <span
+                className="text-sm text-muted-foreground"
+                aria-live="polite"
+              >
+                {th
+                  ? `หน้า ${page} จาก ${totalPages}`
+                  : `Page ${page} of ${totalPages}`}
+              </span>
+              <Button
+                variant="outline"
+                className="min-h-11"
+                disabled={page >= totalPages || isLoading}
+                onClick={() => updateParam("page", String(page + 1))}
+              >
+                {th ? "ถัดไป" : "Next"}
+              </Button>
+            </nav>
+          )}
+        </>
       )}
-      </>}
     </div>
   );
 }

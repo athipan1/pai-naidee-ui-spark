@@ -304,8 +304,12 @@ export const useAriaAnnouncements = () => {
 };
 
 // Responsive text sizing for better readability
-export const useResponsiveTextSize = () => {
+export const useResponsiveTextSize = (useBrowserDefault = false) => {
   useEffect(() => {
+    if (useBrowserDefault) {
+      document.documentElement.style.removeProperty("font-size");
+      return;
+    }
     const updateTextSize = () => {
       const root = document.documentElement;
       const width = window.innerWidth;
@@ -324,7 +328,7 @@ export const useResponsiveTextSize = () => {
     window.addEventListener('resize', updateTextSize);
     
     return () => window.removeEventListener('resize', updateTextSize);
-  }, []);
+  }, [useBrowserDefault]);
 };
 
 // Reduced motion preferences
