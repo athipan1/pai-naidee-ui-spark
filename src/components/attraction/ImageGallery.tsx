@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeft, ArrowRight, Expand, ZoomIn, ZoomOut } from "lucide-react";
 import {
   Carousel,
   CarouselContent,
@@ -45,7 +45,10 @@ export default function ImageGallery({
       const bounded = (next + images.length) % images.length;
       setSelected(bounded);
       setZoom(false);
-      api?.scrollTo(bounded);
+      api?.scrollTo(
+        bounded,
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      );
     },
     [api, images.length]
   );
@@ -64,6 +67,42 @@ export default function ImageGallery({
     };
   }, [api]);
 
+  const thumbnails = (
+    <div
+      className="flex min-w-0 flex-1 gap-2 overflow-x-auto py-1"
+      aria-label={th ? "ภาพขนาดย่อ" : "Thumbnails"}
+    >
+      {images.map((image, i) => (
+        <div
+          key={`${image}-${i}`}
+          className="place-thumb relative h-12 w-16 shrink-0 overflow-hidden rounded-lg"
+        >
+          <OptimizedImage
+            unavailableLabel={
+              th
+                ? "รูปภาพไม่พร้อมใช้งาน · รอ Admin ตรวจสอบ"
+                : "Image unavailable · Pending admin review"
+            }
+            src={image}
+            alt=""
+            className="h-full w-full object-cover"
+            loading="lazy"
+            width="64"
+            height="48"
+            sizes="64px"
+          />
+          <button
+            type="button"
+            onClick={() => move(i)}
+            aria-label={`${th ? "เลือกภาพ" : "Select photo"} ${i + 1}`}
+            aria-pressed={i === index}
+            className="absolute inset-0 rounded-lg border-2 border-transparent bg-background/30 aria-pressed:border-primary aria-pressed:bg-transparent focus-visible:-outline-offset-4"
+          />
+        </div>
+      ))}
+    </div>
+  );
+
   if (!images.length)
     return (
       <div
@@ -74,15 +113,40 @@ export default function ImageGallery({
       </div>
     );
 
+  // Keep tap controls on the hero even when the thumbnail strip moves into
+  // the mobile lightbox. Swiping is never required to browse the gallery.
+  const previous = (
+    <Button
+      variant="outline"
+      size="icon"
+      className="h-11 w-11 shrink-0 rounded-full"
+      aria-label={th ? "ภาพก่อนหน้า" : "Previous photo"}
+      onClick={() => move(index - 1)}
+    >
+      <ArrowLeft aria-hidden />
+    </Button>
+  );
+  const next = (
+    <Button
+      variant="outline"
+      size="icon"
+      className="h-11 w-11 shrink-0 rounded-full"
+      aria-label={th ? "ภาพถัดไป" : "Next photo"}
+      onClick={() => move(index + 1)}
+    >
+      <ArrowRight aria-hidden />
+    </Button>
+  );
+
   return (
     <section
       aria-label={th ? "แกลเลอรีสถานที่" : "Destination gallery"}
-      className="space-y-3"
+      className="place-gallery"
     >
       <div
-        className={`grid gap-3 ${images.length >= 3 ? "lg:grid-cols-[2fr_1fr]" : ""}`}
+        className={`grid gap-2 overflow-hidden md:rounded-3xl ${images.length >= 3 ? "lg:grid-cols-[2fr_1fr]" : ""}`}
       >
-        <div className="relative min-w-0 overflow-hidden bg-muted sm:rounded-3xl">
+        <div className="relative min-w-0 overflow-hidden bg-muted">
           <Carousel
             setApi={setApi}
             opts={{ loop: images.length > 1 }}
@@ -92,7 +156,7 @@ export default function ImageGallery({
             <CarouselContent className="ml-0">
               {images.map((image, i) => (
                 <CarouselItem key={`${image}-${i}`} className="pl-0">
-                  <div className="relative aspect-[4/3] w-full overflow-hidden sm:aspect-[2/1] lg:aspect-[16/10]">
+                  <div className="relative h-[clamp(235px,71vw,395px)] w-full overflow-hidden md:h-[clamp(320px,30vw,420px)]">
                     <OptimizedImage
                       unavailableLabel={
                         th
@@ -109,19 +173,29 @@ export default function ImageGallery({
                       height="750"
                     />
                     <button
+                      tabIndex={i === index ? 0 : -1}
                       ref={i === index ? trigger : undefined}
                       type="button"
                       className="absolute inset-0 cursor-zoom-in focus-visible:outline focus-visible:outline-4 focus-visible:outline-primary focus-visible:-outline-offset-4"
                       aria-label={label(i)}
-                      onClick={() => { setSelected(i); setOpen(true); }}
+                      onClick={() => {
+                        setSelected(i);
+                        setOpen(true);
+                      }}
                     />
                   </div>
                 </CarouselItem>
               ))}
             </CarouselContent>
           </Carousel>
+          {images.length > 1 && (
+            <div className="pointer-events-none absolute inset-x-3 top-1/2 flex -translate-y-1/2 justify-between md:hidden [&>button]:pointer-events-auto [&>button]:border-0 [&>button]:bg-background/90 [&>button]:shadow-sm">
+              {previous}
+              {next}
+            </div>
+          )}
           <span
-            className="pointer-events-none absolute bottom-4 left-4 rounded-full bg-background/95 px-3 py-2 text-sm font-medium tabular-nums"
+            className="pointer-events-none absolute bottom-4 right-4 rounded-full bg-black/70 px-3 py-1.5 text-sm font-medium tabular-nums text-white"
             aria-live="polite"
           >
             {index + 1} / {images.length}
@@ -132,7 +206,7 @@ export default function ImageGallery({
             {images.slice(1, 3).map((image, i) => (
               <div
                 key={image}
-                className="relative min-h-0 overflow-hidden rounded-3xl bg-muted"
+                className="relative min-h-0 overflow-hidden bg-muted"
               >
                 <OptimizedImage
                   unavailableLabel={
@@ -149,99 +223,69 @@ export default function ImageGallery({
                   cmsMaxWidth={1200}
                   sizes="400px"
                 />
-                <button type="button" aria-label={label(i + 1)}
+                <button
+                  type="button"
+                  aria-label={label(i + 1)}
                   className="absolute inset-0 focus-visible:outline focus-visible:outline-4 focus-visible:outline-primary"
-                  onClick={() => { move(i + 1); setOpen(true); }} />
+                  onClick={() => {
+                    move(i + 1);
+                    setOpen(true);
+                  }}
+                />
               </div>
             ))}
           </div>
         )}
       </div>
-      <div className="flex items-center gap-2 px-4 sm:px-0">
-        {images.length > 1 && (
-          <>
-            <Button
-              variant="outline"
-              size="icon"
-              className="h-[44px] w-[44px] shrink-0 rounded-full"
-              aria-label={th ? "ภาพก่อนหน้า" : "Previous photo"}
-              onClick={() => move(index - 1)}
-            >
-              <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-            </Button>
-            <div
-              className="flex min-w-0 flex-1 gap-2 overflow-x-auto py-1"
-              aria-label={th ? "ภาพขนาดย่อ" : "Thumbnails"}
-            >
-              {images.map((image, i) => (
-                <button
-                  type="button"
-                  key={`${image}-${i}`}
-                  onClick={() => move(i)}
-                  aria-label={`${th ? "เลือกภาพ" : "Select photo"} ${i + 1}`}
-                  aria-pressed={i === index}
-                  className={`h-12 w-16 shrink-0 overflow-hidden rounded-lg border-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${i === index ? "border-primary" : "border-transparent opacity-60"}`}
-                >
-                  <OptimizedImage
-                    unavailableLabel={
-                      th
-                        ? "รูปภาพไม่พร้อมใช้งาน · รอ Admin ตรวจสอบ"
-                        : "Image unavailable · Pending admin review"
-                    }
-                    src={image}
-                    alt=""
-                    className="h-full w-full object-cover"
-                    loading="lazy"
-                    width="64"
-                    height="48"
-                    sizes="64px"
-                  />
-                </button>
-              ))}
-            </div>
-            <Button
-              variant="outline"
-              size="icon"
-              className="h-[44px] w-[44px] shrink-0 rounded-full"
-              aria-label={th ? "ภาพถัดไป" : "Next photo"}
-              onClick={() => move(index + 1)}
-            >
-              <ArrowRight aria-hidden="true" className="h-4 w-4" />
-            </Button>
-          </>
-        )}
-      </div>
-      {credit && (
-        <p className="px-4 text-xs leading-5 text-muted-foreground sm:px-0">
-          {credit.photographer} ·{" "}
-          {credit.sourcePage ? (
-            <a
-              className="underline"
-              href={credit.sourcePage}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {th ? "แหล่งภาพ" : "Photo source"}
-            </a>
-          ) : (
-            credit.licenseName
-          )}
-          {credit.licenseUrl && (
-            <>
-              {" "}
-              ·{" "}
+      {images.length > 1 && (
+        <div className="hidden items-center gap-2 md:flex">
+          {previous}
+          {thumbnails}
+          {next}
+        </div>
+      )}
+      <div className="place-credit" data-mascot-avoid="">
+        {credit && (
+          <p className="text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">
+            {credit.photographer}
+            {credit.sourcePage && " · "}
+            {credit.sourcePage ? (
               <a
                 className="underline"
-                href={credit.licenseUrl}
+                href={credit.sourcePage}
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                {credit.licenseName}
+                {th ? "แหล่งภาพ" : "Photo source"}
               </a>
-            </>
-          )}
-        </p>
-      )}
+            ) : (
+              <span> · {credit.licenseName}</span>
+            )}
+            {credit.licenseUrl && (
+              <>
+                {" "}
+                ·{" "}
+                <a
+                  className="underline"
+                  href={credit.licenseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {credit.licenseName}
+                </a>
+              </>
+            )}
+          </p>
+        )}
+        <Button
+          variant="ghost"
+          className="ml-auto min-h-11 shrink-0 px-1 text-xs md:hidden"
+          onClick={() => setOpen(true)}
+        >
+          <Expand aria-hidden />
+          {th ? "ขยายภาพ" : "Enlarge"}
+        </Button>
+      </div>
       <Dialog
         open={open}
         onOpenChange={(value) => {
@@ -275,6 +319,7 @@ export default function ImageGallery({
               : "Use arrow keys to browse. Press Escape to close."}
           </DialogDescription>
           <div
+            data-testid="photo-viewport"
             className="min-h-0 flex-1 overflow-auto rounded-xl bg-muted/30"
             onTouchStart={(event) => {
               touchStart.current = event.touches[0].clientX;
@@ -357,18 +402,25 @@ export default function ImageGallery({
               )}
             </Button>
           </div>
+          {images.length > 1 && (
+            <div className="flex shrink-0 md:hidden [@media(max-height:480px)]:hidden">
+              {thumbnails}
+            </div>
+          )}
           {credit && (
-            <p className="text-center text-xs text-muted-foreground">
+            <p className="max-h-[20dvh] overflow-auto text-center text-xs text-muted-foreground [overflow-wrap:anywhere]">
               {credit.photographer} ·{" "}
-              <a
-                className="underline"
-                href={credit.sourcePage || undefined}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {th ? "แหล่งภาพ" : "Photo source"}
-              </a>{" "}
-              ·{" "}
+              {credit.sourcePage && (
+                <a
+                  className="underline"
+                  href={credit.sourcePage || undefined}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {th ? "แหล่งภาพ" : "Photo source"}
+                </a>
+              )}{" "}
+              {credit.sourcePage && " · "}
               {credit.licenseUrl ? (
                 <a
                   className="underline"

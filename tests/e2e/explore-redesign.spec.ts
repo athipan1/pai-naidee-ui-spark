@@ -400,3 +400,30 @@ test("keyboard tab focus does not create history until explicit activation", asy
   await expect(search).toHaveAttribute("aria-selected", "true");
   await expect(page).toHaveURL("/discover");
 });
+
+test("place Back restores the same scrolled search entry", async ({ page }) => {
+  await page.goto("/discover?mode=search&q=" + encodeURIComponent("จุดหมาย"));
+  const card = page.getByTestId("attraction-card").nth(12);
+  await expect(card).toBeVisible();
+  const url = page.url();
+  const open = card.getByRole("button", { name: "ดูรายละเอียด", exact: true });
+  await open.evaluate((el) =>
+    el.scrollIntoView({ block: "center", behavior: "instant" })
+  );
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeGreaterThan(300);
+  const offset = await page.evaluate(() => window.scrollY);
+  await open.click();
+  await expect(page).toHaveURL(/attraction\/explore-12/);
+  await expect(
+    page.getByRole("heading", { name: "จุดหมาย 12", exact: true })
+  ).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await page.getByRole("button", { name: "กลับ", exact: true }).click();
+  await expect(page).toHaveURL(url);
+  await expect(open).toBeInViewport();
+  await expect
+    .poll(() => page.evaluate((y) => Math.abs(scrollY - y), offset))
+    .toBeLessThan(5);
+});

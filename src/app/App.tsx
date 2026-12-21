@@ -1,3 +1,4 @@
+import { usePlaceHistory } from "./usePlaceHistory";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -57,6 +58,7 @@ const AccordionExamples = import.meta.env.DEV
 const queryClient = createAppQueryClient();
 
 const AppContent = () => {
+  const backFromPlace = usePlaceHistory();
   const { pathname } = useLocation();
   const [plannerStatus, setPlannerStatus] = useState<PlannerStatus>('idle');
   const showMascot = pathname === '/' || pathname === '/discover' ||
@@ -124,7 +126,7 @@ const AppContent = () => {
               <AttractionDetail
                 currentLanguage={currentLanguage}
                 onLanguageChange={setCurrentLanguage}
-                onBack={() => window.history.back()}
+                onBack={backFromPlace}
               />
             }
           />

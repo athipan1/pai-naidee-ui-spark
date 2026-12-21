@@ -301,3 +301,35 @@ it("keeps a loaded image visible when only its translated alt text changes", () 
     "opacity-100"
   );
 });
+
+it("only links explicit heading lines and keeps all original text", () => {
+  const description =
+    "ดูเวลาเปิด-ปิดได้ที่นี่\nค่าเข้าชมขึ้นอยู่กับกิจกรรม\n\u200bเวลาทำการ: ทุกวัน\nเวลาทำการ: วันหยุด";
+  state.data = { ...fixture, description };
+  page();
+  expect(document.getElementById("place-description")?.textContent).toBe(
+    description
+  );
+  expect(screen.getByRole("button", { name: "เวลาเปิด–ปิด" })).toHaveAttribute(
+    "aria-controls",
+    "visit-hours"
+  );
+  expect(
+    screen.queryByRole("button", { name: "ค่าเข้าชม" })
+  ).not.toBeInTheDocument();
+});
+
+it("supports English visit headings independently", () => {
+  state.data = {
+    ...fixture,
+    descriptionEn: "Admission fees: Check at the park.",
+  };
+  page("en");
+  expect(screen.getByRole("button", { name: "Admission" })).toHaveAttribute(
+    "aria-controls",
+    "visit-fees"
+  );
+  expect(
+    screen.queryByRole("button", { name: "Hours" })
+  ).not.toBeInTheDocument();
+});
