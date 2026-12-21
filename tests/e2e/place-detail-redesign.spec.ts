@@ -70,9 +70,9 @@ test("gallery keyboard, zoom, focus return, save, share, map, planner and histor
     .getByRole("button", { name: `${place.nameLocal} · ภาพ 2`, exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator("img[alt]")).toHaveAttribute("src", photos[1]);
+  await expect(dialog.locator("img[alt]:not([alt=''])")).toHaveAttribute("src", photos[1]);
   await page.keyboard.press("ArrowRight");
-  await expect(dialog.locator("img[alt]")).toHaveAttribute("src", photos[2]);
+  await expect(dialog.locator("img[alt]:not([alt=''])")).toHaveAttribute("src", photos[2]);
   await dialog.getByRole("button", { name: "ขยายภาพ" }).click();
   await expect(dialog.getByRole("button", { name: "ย่อภาพ" })).toHaveAttribute(
     "aria-pressed",
@@ -174,14 +174,16 @@ test("touch fullscreen swipe and focus trap", async ({ browser }) => {
     .getByRole("button", { name: `${place.nameLocal} · ภาพ 1`, exact: true }).tap();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
-  const viewport = dialog.locator(".overflow-auto");
+  const viewport = dialog.getByTestId("photo-viewport");
   await viewport.dispatchEvent("touchstart", {
     touches: [{ identifier: 1, clientX: 300, clientY: 300 }],
   });
   await viewport.dispatchEvent("touchend", {
     changedTouches: [{ identifier: 1, clientX: 100, clientY: 300 }],
   });
-  await expect(dialog.locator("img[alt]")).toHaveAttribute("src", photos[1]);
+  await expect(dialog.getByRole("img",{name:place.nameLocal+" · ภาพ 2",exact:true})).toHaveAttribute("src", photos[1]);
+  await dialog.getByRole("button",{name:"เลือกภาพ 3",exact:true}).tap();
+  await expect(dialog.getByRole("img",{name:place.nameLocal+" · ภาพ 3",exact:true})).toHaveAttribute("src", photos[2]);
   for (let i = 0; i < 8; i++) {
     await page.keyboard.press("Tab");
     expect(
@@ -191,4 +193,54 @@ test("touch fullscreen swipe and focus trap", async ({ browser }) => {
   await page.getByRole("button", { name: "Close", exact: true }).tap();
   await expect(dialog).toHaveCount(0);
   await context.close();
+});
+
+test("direct entry falls back to Discover and uses search for unverified access", async ({
+  page,
+}) => {
+  await mock(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/attraction/" + place.id);
+  const dock = page.getByRole("navigation", { name: "การทำงานด่วน" });
+  await expect(dock.getByRole("button", { name: /^ค้นใน Maps/ })).toHaveText(
+    "ค้นใน Maps"
+  );
+  await expect(page.getByRole("button", { name: "ค่าเข้าชม" })).toHaveCount(0);
+  await page.getByRole("button", { name: "กลับ", exact: true }).click();
+  await expect(page).toHaveURL(/\/discover(?:\?|$)/);
+});
+
+test("jump actions reveal exact editorial text and retain one heading per shortcut", async ({
+  page,
+}) => {
+  await mock(page);
+  const description =
+    place.description.repeat(4) +
+    "\n\u200bเวลาเปิด-ปิด: 08:00–16:00\nค่าเข้าชมและค่าบริการ\nดูประกาศหน้างาน";
+  await page.route("**/api/places/" + place.id, (r) =>
+    r.fulfill({
+      json: { ...place, description, navigation: { lat: 18.5, lng: 98.5 } },
+    })
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/attraction/" + place.id);
+  await expect(page.getByRole("button", { name: /^นำทาง ·/ })).toHaveText(
+    "นำทาง"
+  );
+  const plan = page.getByRole("link", { name: "วางแผนเที่ยวด้วย AI" });
+  await expect(plan).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "ค่าเข้าชม", exact: true }).click();
+  await expect(page.locator("#visit-fees")).toBeFocused();
+  await expect(page.locator("#visit-fees")).toBeInViewport();
+  await expect(
+    page.getByRole("button", { name: "อ่านน้อยลง" })
+  ).toHaveAttribute("aria-expanded", "true");
+  expect(await page.locator("#place-description").textContent()).toBe(
+    description
+  );
+  await page.getByRole("button", { name: "เวลาเปิด–ปิด", exact: true }).click();
+  await expect(page.locator("#visit-hours")).toBeFocused();
+  await page.getByRole("button", { name: /Switch to English/ }).click();
+  await expect(page.locator("#visit-hours")).toHaveCount(0);
 });
