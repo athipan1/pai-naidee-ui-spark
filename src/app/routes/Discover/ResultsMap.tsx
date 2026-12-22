@@ -9,13 +9,18 @@ import { localizedProvince } from "@/shared/i18n/placeLocalization";
 
 export { hasValidCoordinates, THAILAND_CENTER } from "@/components/maps/leafletShared";
 
+export type ResultsMapPlace = Pick<SearchResult,
+  | "id" | "name" | "nameLocal" | "province" | "provinceEn" | "coordinates"
+  | "description" | "location" | "image" | "source" | "distanceKm" | "mediaCredits"
+>;
+
 export default function ResultsMap({
   places: rawPlaces,
   currentLanguage,
   target,
   zoom,
 }: {
-  places: SearchResult[];
+  places: ResultsMapPlace[];
   currentLanguage: "th" | "en";
   target?: [number, number];
   zoom?: number;

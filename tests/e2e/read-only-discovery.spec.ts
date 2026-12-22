@@ -496,7 +496,7 @@ test('nearby results show photo cards only after location consent', async ({ pag
     return Boolean(imageBox && creditBox && creditBox.y >= imageBox.y + imageBox.height);
   }).toBe(true);
   await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-  await expect(cards.getByText(/0\.0 km/)).toBeVisible();
+  await expect(cards.getByText("< 0.1 km", {exact:true})).toBeVisible();
   const missingPhotoCard = cards.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Next closest place' }) });
   await expect(missingPhotoCard.getByText('Image unavailable')).toBeVisible();
   await expect(cards.getByRole('link', { name: 'Doi Inthanon' })).toHaveAttribute('href', '/attraction/railway-test-1');
@@ -562,7 +562,7 @@ test('denied nearby permission does not send coordinates or show the nationwide 
   expect(nearbyRequests).toBe(0);
 });
 
-test('legacy map loads all pages while search and categories use explicit pagination', async ({ page }) => {
+test('linked map loads one place first and all pages on request while search and categories use explicit pagination', async ({ page }) => {
   const places = Array.from({ length: 125 }, (_, index) => ({
     ...place,
     id: `railway-page-${index + 1}`,
@@ -574,6 +574,7 @@ test('legacy map loads all pages while search and categories use explicit pagina
   await page.unroute('**/api/places**');
   await page.route('**/api/places**', route => {
     const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/railway-page-125')) return route.fulfill({json: places[124]});
     const currentPage = Number(url.searchParams.get('page') || 1);
     const requestedLimit = Number(url.searchParams.get('limit') || 50);
     requestedPages.push(currentPage);
@@ -586,6 +587,12 @@ test('legacy map loads all pages while search and categories use explicit pagina
     } });
   });
   await page.goto('/discover?mode=map&id=railway-page-125');
+  const panel = page.getByTestId('real-attractions-map');
+  await expect(panel.locator('li')).toHaveCount(1);
+  await expect(panel.getByRole('link', {name:'Destination 125'})).toBeVisible();
+  await expect(panel.locator('[data-marker-count]')).toHaveAttribute('data-marker-count','1');
+  expect(requestedPages).toEqual([]);
+  await panel.getByRole('button',{name:'Show all matching places'}).click();
   await expect(page.locator('[data-testid="real-attractions-map"] li')).toHaveCount(125);
   expect(requestedPages).toContain(2);
   expect(requestedPages).toContain(3);

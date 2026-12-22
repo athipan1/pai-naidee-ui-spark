@@ -14,7 +14,7 @@ export const markerIcon = L.icon({
   shadowSize: [41, 41],
 });
 export const THAILAND_CENTER: [number, number] = [15.87, 100.99];
-export function hasValidCoordinates(place: SearchResult): boolean {
+export function hasValidCoordinates(place: Pick<SearchResult, "coordinates" | "location">): boolean {
   return parsePlaceCoordinates(place.coordinates ?? place.location) !== null;
 }
 
