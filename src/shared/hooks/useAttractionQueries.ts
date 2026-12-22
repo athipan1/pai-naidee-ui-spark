@@ -68,7 +68,7 @@ export const useAttractions = (filters?: {
 
 // Fetch the complete matching catalogue across the Railway API's 50-row pages.
 // This avoids silently hiding newer destinations in maps, categories and search.
-export const useAllAttractions = (filters?: { category?: string; province?: string; search?: string }, options?: { enabled?: boolean }) => {
+export const useAllAttractions = (filters?: { category?: string; province?: string; search?: string }, options?: { enabled?: boolean; refetchInterval?: number | false }) => {
   return useQuery({
     queryKey: [...attractionKeys.lists(), 'all-pages', filters || {}],
     enabled: options?.enabled !== false,
@@ -90,7 +90,7 @@ export const useAllAttractions = (filters?: { category?: string; province?: stri
       return { attractions, total: first.total, page: 1, limit: attractions.length };
     },
     staleTime: 0,
-    refetchInterval: 30_000,
+    refetchInterval: options?.refetchInterval ?? 30_000,
     gcTime: 8 * 60 * 1000,
     retry: (count, error) => shouldRetryRead(count, error, 2),
     throwOnError: false,

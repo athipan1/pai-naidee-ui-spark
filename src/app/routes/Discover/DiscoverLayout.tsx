@@ -82,6 +82,8 @@ const DiscoverLayout = ({
               }
             >
               <MapView
+                key={state.selectedAttractionId}
+                onSearch={() => setMode("search")}
                 currentLanguage={currentLanguage}
                 selectedAttractionId={state.selectedAttractionId}
                 filters={{

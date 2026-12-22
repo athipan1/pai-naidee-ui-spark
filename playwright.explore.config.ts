@@ -3,6 +3,7 @@ export default defineConfig({
   testDir: "./tests/e2e",
   testMatch: [
     "explore-redesign.spec.ts",
+    "nearby-experience.spec.ts",
     "travel-shell.spec.ts",
     "home-travel-shortcuts.spec.ts",
   ],
