@@ -396,8 +396,8 @@ export default function AttractionDetail({
             </h2>
             <p>
               {th
-                ? "เปิดแผนในแท็บใหม่ เลือกเพิ่มจุดแวะเองได้"
-                : "Opens a new tab. Stops are not added automatically."}
+                ? "เปิดในแท็บใหม่ แล้วเลือกเพิ่มสถานที่นี้เป็นจุดแวะได้"
+                : "Opens a new tab where you can request this stop."}
             </p>
             <Button asChild>
               <Link

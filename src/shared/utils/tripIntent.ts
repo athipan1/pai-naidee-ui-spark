@@ -14,6 +14,12 @@ export interface TripIntent {
 }
 
 const englishNames: Record<string, string> = provinceNames;
+export function tripProvinceLabel(name: string, th: boolean): string {
+  if (th) return name;
+  if (name === 'กรุงเทพมหานคร' || name === 'กรุงเทพฯ') return 'Bangkok';
+  return Object.hasOwn(englishNames, name) ? englishNames[name] : name;
+}
+
 const thaiDigits = '๐๑๒๓๔๕๖๗๘๙';
 const normalizeNumbers = (value: string) => value.replace(/[๐-๙]/g, digit => String(thaiDigits.indexOf(digit)));
 const numberFrom = (value: string): number | null => {
