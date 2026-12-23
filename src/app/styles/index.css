@@ -873,8 +873,9 @@
   }
 }
 
-/* Public discovery/detail contrast keeps the existing teal/coral palette scoped. */
+/* Shared high-contrast accents for discovery, place details, and trip setup. */
 .place-detail-theme,
+.trip-setup-theme,
 .discovery-theme {
   --ring: 174 75% 28%;
   --primary: 174 75% 28%;
@@ -884,6 +885,7 @@
   --secondary-foreground: 18 65% 25%;
 }
 .dark .place-detail-theme,
+.dark .trip-setup-theme,
 .dark .discovery-theme {
   --ring: 174 75% 65%;
   --primary: 174 75% 65%;

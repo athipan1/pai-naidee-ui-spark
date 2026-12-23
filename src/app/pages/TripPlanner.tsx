@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
 import { useAttractionDetail } from '@/shared/hooks/useAttractionQueries';
 import { ArrowLeft, Send, Sparkles, LoaderCircle, Plus, Bot, UserRound } from 'lucide-react';
 import { getRailwayPlaceFacets } from '@/services/railway-api.service';
-import type { TripIntent } from '@/shared/utils/tripIntent';
+import { tripProvinceLabel, type TripIntent } from '@/shared/utils/tripIntent';
 import {
  allocateProvinceDays, applyTripPatch, emptyTrip, extractLocalTurn, itineraryMessage, readSavedTrips, readTripPatch,
  savedItinerary, toTripIntent, transportFromTrip, writeSavedTrips, type SavedDay, type SavedTrip, type TripContext,
 } from '@/shared/utils/tripContext';
 import TripTimelineMap from './TripTimelineMap';
+import { TripReference, TripSetup, type TripSetupFields, type TripSetupSubmission } from './TripSetup';
 import TripTimeSchedule from './TripTimeSchedule';
 import TripPreferences, { PreferencePlaceActions } from './TripPreferences';
 import { PROFILE_KEY, profilePlace, rankingHints, readProfile, toggleProfilePlace, writeProfile,
@@ -46,7 +48,8 @@ type BasicTripPlanResponse = {
   legs?: Array<{ day: number; from: string; to: string } & NonNullable<ScheduleLeg['road']>>;
 };
 type SelectedRoute = { choice: RouteChoice; options:RouteChoice[]; initialBudget: number | null; initialOutbound: number | null; ledger: RouteLedger | null };
-type Message = { id: number; role: 'user' | 'assistant'; text: string; plan?: TripPlanResponse };
+type RequestedStop = { name: string; included: boolean };
+type Message = { id: number; role: 'user' | 'assistant'; text: string; plan?: TripPlanResponse; stop?: RequestedStop };
 const API='https://painaidee-api-production.up.railway.app';
 const money=(n:number)=>'฿'+n.toLocaleString('th-TH');
 const missingPrompt=(intent:TripIntent,th:boolean)=>{
@@ -69,7 +72,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
  const location=useLocation();
  const referenceId=searchParams.get('place') || undefined;
  const reference=useAttractionDetail(referenceId,{refetchInterval:false});
- const referenceApplied=useRef(false);
+ const appliedReference=useRef<{id:string; text:string}>();
  const composer=useRef<HTMLTextAreaElement>(null);
  useEffect(()=>{
   if(location.state && typeof location.state==='object' &&
@@ -128,26 +131,60 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
  const [freeAlternatives,setFreeAlternatives]=useState<FreeAlternative[]>([]);
  const [hasPlan,setHasPlan]=useState(false);
  const bottom=useRef<HTMLDivElement>(null);
- useEffect(()=>{
-  if(!reference.data || referenceApplied.current)return;
-  referenceApplied.current=true;
-  const place=reference.data;
-  const text=th?`อยากเที่ยว${place.province} โดยสนใจ ${place.nameLocal || place.name}`:`Plan a trip in ${place.provinceEn || place.province}, interested in ${place.name}`;
-  setDraft(previous=>previous || text);
- },[reference.data,th]);
  const facets=useQuery({queryKey:['places','facets'],queryFn:({signal})=>getRailwayPlaceFacets(signal),staleTime:300000});
+ const provinces=facets.data?.provinces??[];
+ const referenceDetail=reference.data?.id===referenceId ? reference.data : undefined;
+ const referenceProvince=referenceDetail?.province.trim();
+ const waypoint=referenceDetail&&referenceProvince&&provinces.includes(referenceProvince)
+  ? {name:referenceDetail.nameLocal?.trim()||referenceDetail.name.trim(),province:referenceProvince}
+  : undefined;
+ const matchesWaypoint=(point:TripContext['waypoints'][number])=>
+  Boolean(waypoint && point.name===waypoint.name && point.province===waypoint.province);
+ const waypointAdded=trip.waypoints.some(matchesWaypoint);
+ const waypointLimit=trip.waypoints.length>=5 ||
+  trip.waypoints.filter(point=>point.province===null||point.province===waypoint?.province).length>=3;
  useEffect(()=>{
-  // Effects must return only a cleanup function or undefined. Some browser
-  // implementations return a non-function value from scrollIntoView; returning
-  // it implicitly makes React try to call that value on the next chat update.
+  const applied=appliedReference.current;
+  if(referenceDetail&&applied?.id===referenceDetail.id)return;
+  if(!referenceDetail){
+   if(applied && applied.id!==referenceId){
+    appliedReference.current=undefined;
+    setDraft(current=>current===applied.text?'':current);
+   }
+   return;
+  }
+  const text=th? `อยากเที่ยว${referenceDetail.province} โดยสนใจ ${referenceDetail.nameLocal || referenceDetail.name}`
+   : `Plan a trip in ${referenceDetail.provinceEn || tripProvinceLabel(referenceDetail.province,false)}, interested in ${referenceDetail.name}`;
+  appliedReference.current={id:referenceDetail.id,text};
+  setDraft(current=>!current||current===applied?.text?text:current);
+ },[referenceDetail,referenceId,th]);
+ useEffect(()=>{
+  // Keep the setup and handoff visible until there is conversation to follow.
+  if(!messages.length&&!pending&&!selectedRoute)return;
   try{
-   bottom.current?.scrollIntoView({behavior:'smooth',block:'end'});
+   const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+   bottom.current?.scrollIntoView({behavior:reduced?'instant':'smooth',block:'end'});
   }catch{
-   // Scrolling is optional; a browser quirk must never crash the chat.
+   // Scrolling is optional; browser failures must not crash the chat.
   }
  },[messages,pending,selectedRoute]);
- const add=(role:Message['role'],text:string,plan?:TripPlanResponse)=>setMessages(m=>[...m,{id:Date.now()+Math.random(),role,text,plan}]);
+ const add=(role:Message['role'],text:string,plan?:TripPlanResponse,stop?:RequestedStop)=>
+  setMessages(m=>[...m,{id:Date.now()+Math.random(),role,text,plan,stop}]);
  const transport=transportFromTrip(trip);
+ const setupTrip:TripSetupFields={
+  destinations:trip.destinations.length?trip.destinations:referenceProvince&&provinces.includes(referenceProvince)?[referenceProvince]:[],
+  days:trip.days,people:trip.people,budget:trip.budget,budgetUnit:trip.budgetUnit,transport:trip.transport,
+ };
+ const toggleWaypoint=()=>{
+  if(!waypoint || request.current || (!waypointAdded&&waypointLimit))return;
+  const next:TripContext={...trip,
+   destinations:trip.destinations.length?trip.destinations:[waypoint.province],
+   waypoints:waypointAdded?trip.waypoints.filter(point=>!matchesWaypoint(point)):[waypoint,...trip.waypoints],
+  };
+  if(transportFromTrip(next).destination!==transport.destination)setSelectedRoute(null);
+  setTrip(next);
+  setLastItinerary([]);setAdmissions([]);setFreeAlternatives([]);setHasPlan(false);
+ };
  const editSaved=(items:SavedTrip[])=>{
   const ok=writeSavedTrips(items);
   if(ok)setSaved(items);
@@ -197,30 +234,37 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
   selectRoute(choice,options,next);
   composer.current?.focus();
  };
- const submit=async(textOverride?:string,preferFree=false)=>{
+ const submit=async(textOverride?:string,preferFree=false,setup?:TripSetupSubmission)=>{
   const value=(textOverride??draft).trim();
   if(!value||request.current||facets.isLoading)return;
-  setDraft('');add('user',value);setSaveStatus('');
+  if(!setup)setDraft('');
+  add('user',value);setSaveStatus('');
   const controller=new AbortController();
   request.current=controller;
   setPending(true);setMascotStatus('thinking');
   try{
-   const provinces=facets.data?.provinces??[];
-   const local=extractLocalTurn(value,trip,provinces);
-   let inferred={};
-   // Executable API route in full deployments. Missing/unsupported free inference uses the local patch.
-   const intentController=new AbortController();
-   const intentTimeout=setTimeout(()=>intentController.abort(),4600);
-   const abortIntent=()=>intentController.abort();
-   controller.signal.addEventListener('abort',abortIntent,{once:true});
-   try {
-    const response=await fetch('/api/ai/trip-intent',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({message:value,context:trip}),signal:intentController.signal});
-    if(response.ok)inferred=readTripPatch((await response.json()).patch,provinces);
-   } catch { /* deterministic parser remains usable */ }
-   finally {clearTimeout(intentTimeout);controller.signal.removeEventListener('abort',abortIntent);}
-   if(request.current!==controller)return;
-   const next=applyTripPatch(trip,{...inferred,...local});
+   let next:TripContext;
+   if(setup){
+    next=applyTripPatch(trip,{...setup,
+     waypoints:trip.waypoints.filter(point=>point.province===null||setup.destinations.includes(point.province)),
+    });
+   }else{
+    const local=extractLocalTurn(value,trip,provinces);
+    let inferred={};
+    // Executable API route in full deployments. Missing/unsupported free inference uses the local patch.
+    const intentController=new AbortController();
+    const intentTimeout=setTimeout(()=>intentController.abort(),4600);
+    const abortIntent=()=>intentController.abort();
+    controller.signal.addEventListener('abort',abortIntent,{once:true});
+    try {
+     const response=await fetch('/api/ai/trip-intent',{method:'POST',headers:{'Content-Type':'application/json'},
+       body:JSON.stringify({message:value,context:trip}),signal:intentController.signal});
+     if(response.ok)inferred=readTripPatch((await response.json()).patch,provinces);
+    } catch { /* deterministic parser remains usable */ }
+    finally {clearTimeout(intentTimeout);controller.signal.removeEventListener('abort',abortIntent);}
+    if(request.current!==controller)return;
+    next=applyTripPatch(trip,{...inferred,...local});
+   }
    setTrip(next);
    const scopeChanged=(trip.days!==null&&next.days!==trip.days)||(trip.people!==null&&next.people!==trip.people)||
     (trip.origin!==null&&next.origin!==trip.origin)||next.transport!==trip.transport||
@@ -264,7 +308,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
       'Known costs exceed the budget before admission. Try a cheaper route, lower lodging costs or a shorter trip.');
     setMascotStatus('idle');return;
    }
-   if(travel){
+   if(travel&&!setup){
     // Intercity transit does not imply hiring a car after arrival.
     parsed.transport=/เช่ารถ|ขับรถเที่ยว|rent a car|self-drive/i.test(value)?'car':'public';
    }
@@ -341,9 +385,13 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
    setHasPlan(true);
    setFreeAlternatives(Array.isArray(result?.budget?.freeAlternatives)?result.budget!.freeAlternatives!.slice(0,4):[]);
    if(preferFree)setExpenses(previous=>({...previous,admissions:undefined}));
+   const stop:RequestedStop|undefined=referenceDetail&&waypointAdded
+    ? {name:(th?referenceDetail.nameLocal||referenceDetail.name:referenceDetail.name),
+       included:Boolean(result?.days?.some(day=>day.stops?.some(place=>place?.id===referenceDetail.id)))}
+    : undefined;
    add('assistant',`${multi}\n${complete?(th?'จัดแผนครบตามจำนวนวันที่ขอ':'All requested days planned'):(th?'แผนบางส่วน: ยังมีวันที่หรือเส้นทางที่ตรวจสอบไม่ครบ':'Partial plan: some days or roads remain unverified')}\n${requested} · ${parsed.days} ${th?'วัน':'days'} · ${money(available)} ${beforeAdmission.fixed===0?(th?'งบที่ระบุ':'requested budget'):
-    balance!==undefined&&beforeAdmission.fixed===travel?.outbound?(th?'งบหลังหักค่าเดินทางขาไป':'budget after outbound travel'):(th?'งบหลังหักรายการที่ทราบ':'budget after known costs')}`,result);
-  }catch(error){if(request.current!==controller)return;setMascotStatus('error');setDraft(previous=>previous||value);add('assistant',error instanceof Error&&error.name==='AbortError'?(th?'การสร้างแผนใช้เวลานานเกินไป กรุณาลองใหม่':'Request timed out. Please retry.'):(error instanceof Error?error.message:(th?'เกิดข้อผิดพลาด กรุณาลองใหม่':'Something went wrong.')));}
+    balance!==undefined&&beforeAdmission.fixed===travel?.outbound?(th?'งบหลังหักค่าเดินทางขาไป':'budget after outbound travel'):(th?'งบหลังหักรายการที่ทราบ':'budget after known costs')}`,result,stop);
+  }catch(error){if(request.current!==controller)return;setMascotStatus('error');if(!setup)setDraft(previous=>previous||value);add('assistant',error instanceof Error&&error.name==='AbortError'?(th?'การสร้างแผนใช้เวลานานเกินไป กรุณาลองใหม่':'Request timed out. Please retry.'):(error instanceof Error?error.message:(th?'เกิดข้อผิดพลาด กรุณาลองใหม่':'Something went wrong.')));}
   finally{
    if(request.current===controller){request.current=null;setPending(false);}
   }
@@ -363,6 +411,15 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
   setDraft('');
   setMascotStatus('idle');
  };
+ const submitSetup=(fields:TripSetupSubmission)=>{
+  const budgetLabel=fields.budgetUnit==='person_day'?(th?'ต่อคนต่อวัน':'per person per day'):(th?'รวมทั้งกลุ่ม':'group total');
+  const mode=fields.transport==='public'?(th?'รถสาธารณะ':'Public transport'):(th?'ขับรถเอง':'Self-drive');
+  const destination=fields.destinations.map(name=>tripProvinceLabel(name,th)).join(' → ');
+  const summary=th
+   ? `${destination} · ${fields.days} วัน · ${fields.people} คน · ${money(fields.budget)} ${budgetLabel} · ${mode}`
+   : `${destination} · ${fields.days} days · ${fields.people} travelers · ${money(fields.budget)} ${budgetLabel} · ${mode}`;
+  void submit(summary,false,fields);
+ };
  const details=toTripIntent(trip,th);
  const displayTotal=selectedRoute?.ledger?.total??details.totalBudget;
  const routeLedger=selectedRoute?.ledger??null;
@@ -379,6 +436,21 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
   </header>
   <main className="min-h-0 min-w-0 w-full flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-4 sm:px-6" aria-label={th?'บทสนทนาวางแผนเที่ยว':'Trip planning conversation'}>
    <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-4">
+    {referenceId&&<TripReference th={th} detail={referenceDetail} loading={reference.isLoading} waypoint={waypoint}
+     added={waypointAdded} limitReached={waypointLimit} pending={pending} onToggle={toggleWaypoint}/>}
+    {profile&&referenceDetail&&<PreferencePlaceActions th={th} profile={profile} onToggle={togglePlace}
+     places={[profilePlace({id:referenceDetail.id,name:referenceDetail.nameLocal||referenceDetail.name})].filter((p):p is ProfilePlace=>p!==null)}/>}
+    <details open={!messages.length} className="group min-w-0">
+     <summary className="mb-2 flex gap-2 min-h-[44px] cursor-pointer items-center rounded-xl border bg-card px-4 text-sm font-semibold group-open:mb-3">
+      {th?'ตั้งค่าทริปด้วยแบบฟอร์ม':'Trip setup form'}
+      <span aria-hidden className="ml-auto transition-transform group-open:rotate-180 motion-reduce:transition-none">⌄</span>
+     </summary>
+     <TripSetup key={JSON.stringify(setupTrip)} th={th} trip={setupTrip} provinces={provinces}
+      loaded={facets.isSuccess} pending={pending} onSubmit={submitSetup}/>
+     {facets.isError&&<Button type="button" variant="outline" onClick={()=>void facets.refetch()} className="mt-2 min-h-[44px]">
+      {th?'ลองโหลดจังหวัดอีกครั้ง':'Retry loading provinces'}
+     </Button>}
+    </details>
     <TripPreferences th={th} profile={profile} onChange={changeProfile} onTogglePlace={togglePlace}
      pending={pending} budgetSet={trip.budget!==null} routeSelected={!!selectedRoute}
      onUseBudget={budget=>{setTrip(t=>t.budget===null?{...t,budget,budgetUnit:'person_day'}:t);setLastItinerary([]);composer.current?.focus();}}
@@ -389,9 +461,6 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
     {profileNotice&&<p role="status" className="text-xs text-muted-foreground">{profileNotice}</p>}
     <TripKnowledgePanel th={th}/>
     <NationwideTransportPicker th={th} selectedRouteId={selectedRoute?.choice.id} onChoose={chooseNationwide} onPlan={text=>{setDraft(text);composer.current?.focus();}}/>
-    {referenceId&&<div className="rounded-2xl border bg-card p-4 text-sm">{reference.isLoading?(th?'กำลังโหลดสถานที่อ้างอิง...':'Loading destination context...'):reference.data?<><p className="font-semibold">{th?'สถานที่ที่สนใจ':'Destination context'}</p><Link className="mt-1 inline-block underline" to={`/attraction/${encodeURIComponent(reference.data.id)}`}>{th?reference.data.nameLocal||reference.data.name:reference.data.name}</Link><p className="mt-2 text-xs text-muted-foreground">{th?'ใช้เป็นบริบทในการถาม ยังไม่รับประกันว่าสถานที่จะถูกเพิ่มลงแผน':'Used as planning context. Inclusion in the generated itinerary is not guaranteed.'}</p></>:(th?'โหลดสถานที่อ้างอิงไม่ได้ คุณยังเริ่มวางแผนได้ตามปกติ':'Destination context unavailable. You can still plan a trip.')}</div>}
-    {profile&&reference.data&&<PreferencePlaceActions th={th} profile={profile} onToggle={togglePlace}
-     places={[profilePlace({id:reference.data.id,name:reference.data.nameLocal||reference.data.name})].filter((p):p is ProfilePlace=>p!==null)}/>}
     {openSaved&&<section aria-label={th?'แผนที่บันทึก':'Saved trips'} className="space-y-2 rounded-2xl border bg-card p-3 text-sm">
      <p className="text-muted-foreground">{th?'บันทึกเงื่อนไขและแผนจากคลังไปไหนดีในเบราว์เซอร์นี้ ไม่เก็บแชตหรือสถานที่จาก Google Maps':'Trip details and PaiNaiDee itinerary stops stay in this browser. Chat and Google Maps places are not saved.'}</p>
      {!saved.length&&<p>{th?'ยังไม่มีทริปที่บันทึก':'No saved trips yet'}</p>}
@@ -418,6 +487,9 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
      {message.role==='assistant'&&<span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-500/15 text-teal-500"><Bot className="h-4 w-4"/></span>}
      <div className={`min-w-0 max-w-[calc(100%-2.5rem)] break-words rounded-2xl px-3 py-3 text-sm leading-6 whitespace-pre-line sm:max-w-[88%] sm:px-4 ${message.role==='user'?'rounded-br-sm bg-teal-500/15':'rounded-bl-sm border bg-card'}`}>
       {message.text}
+      {message.stop&&<p className="mt-2 rounded-lg bg-muted px-3 py-2">
+       {message.stop.included?(th?'จัดจุดแวะลงในแผนแล้ว':'Included in this itinerary'):(th?'แผนนี้ยังไม่มีจุดแวะที่ขอ':'The requested stop is missing from this itinerary')} · {message.stop.name}
+      </p>}
       {message.plan&&<div className="mt-4 w-full min-w-0 max-w-full space-y-3 overflow-hidden border-t pt-3"><p className="font-semibold">{th?'แผนเที่ยวรายวัน':'Day-by-day itinerary'}</p>{message.plan.completeness?.status!=='saved'&&message.plan.days?.some(d=>d.stops?.some(Boolean))&&<TripTimeSchedule days={message.plan.days} th={th}/>}<p className="text-xs font-semibold">{th?'แผนที่สถานที่แนะนำ':'Suggested places on the map'}</p><TripTimelineMap key={message.id} th={th} days={message.plan.completeness?.requestedDays??message.plan.days?.length??1} stops={planStops(message.plan)} available={[]} verifiedRoad={message.plan.completeness?.status==='complete'}/><TripCatalogueReferences th={th} places={message.plan.catalogueEvidence}/>{profile&&<PreferencePlaceActions th={th}
        profile={profile} onToggle={togglePlace} places={[...new Map(planStops(message.plan).flatMap(({place})=>{
         if(String(place.source)==='google_places')return [];

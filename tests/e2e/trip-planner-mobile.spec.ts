@@ -20,7 +20,10 @@ const chiangMaiPlan = {
 };
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('painaidee.language', 'th'));
+  await page.addInitScript(() => {
+    if (location.origin === 'null') return;
+    window.localStorage.setItem('painaidee.language', new URLSearchParams(location.search).get('locale') === 'en' ? 'en' : 'th');
+  });
   // Catalogue photo refreshes must use fixture IDs/data, never Production.
   await page.route('**/api/places/*', route => {
     const id = decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-1)!);
@@ -654,4 +657,81 @@ test('Bangkok Khao Sok direct seller opens separately and uses only the entered 
   await expect(budget.getByText(/งบคงเหลือ:/)).toHaveCount(0);
   expect(requests).toHaveLength(1);
   expect(liveFareRequests).toBe(0);
+});
+
+test('place handoff and structured setup send the requested stop only after explicit action', async ({ page }) => {
+  const requests: Array<Record<string, unknown>> = [];
+  let intentRequests = 0;
+  await page.route('**/api/ai/trip-intent', route => {
+    intentRequests += 1;
+    return route.fulfill({ json: { patch: {} } });
+  });
+  await page.route('**/api/ai/trip-plan', route => {
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    return route.fulfill({ json: {
+      ...chiangMaiPlan,
+      completeness: { status: 'complete', requestedDays: body.days, plannedDays: body.days },
+      days: chiangMaiPlan.days.slice(0, body.days),
+    } });
+  });
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto('/trip-planner?place=doi-suthep');
+  const reference = page.getByRole('region', { name: 'สถานที่ที่สนใจ', exact: true });
+  const setup = page.getByRole('form', { name: 'ตั้งเงื่อนไขทริป' });
+  await expect(reference.getByRole('link', { name: 'วัดพระธาตุดอยสุเทพ' })).toBeInViewport();
+  await expect(setup.getByLabel('จังหวัดปลายทาง')).toHaveValue('เชียงใหม่');
+  const addStop = reference.getByRole('button', { name: 'เพิ่มเป็นจุดแวะที่สนใจ' });
+  await expect(addStop).toHaveAttribute('aria-pressed', 'false');
+  expect(requests).toHaveLength(0);
+  await addStop.press('Enter');
+  await expect(reference.getByRole('button', { name: 'เพิ่มแล้ว · นำจุดแวะออก' })).toHaveAttribute('aria-pressed', 'true');
+  expect(requests).toHaveLength(0);
+  await setup.getByLabel('จำนวนวัน').fill('2');
+  await setup.getByLabel('จำนวนคน').fill('2');
+  await setup.getByLabel('งบประมาณ (บาท)').fill('1200');
+  await setup.getByLabel('หน่วยงบ').selectOption('person_day');
+  await setup.getByLabel('วิธีเดินทาง').selectOption('public');
+  await setup.getByRole('button', { name: 'จัดแผนเที่ยว', exact: true }).click();
+
+  await expect(page.getByText(/จัดจุดแวะลงในแผนแล้ว · วัดพระธาตุดอยสุเทพ/)).toBeVisible();
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toMatchObject({ province: 'เชียงใหม่', days: 2, people: 2, budget: 4800, transport: 'public' });
+  expect(JSON.parse(String(requests[0].message)).waypoints).toEqual(['วัดพระธาตุดอยสุเทพ']);
+  expect(intentRequests).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await page.locator('main').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+  await reference.getByRole('button', { name: 'เพิ่มแล้ว · นำจุดแวะออก' }).click();
+  await expect(addStop).toHaveAttribute('aria-pressed', 'false');
+  expect(requests).toHaveLength(1);
+});
+
+test('reports a requested stop missing from the generated itinerary, using place ID', async ({ page }) => {
+  await page.route('**/api/ai/trip-plan', route => route.fulfill({ json: {
+    ...chiangMaiPlan,
+    completeness: { status: 'partial', requestedDays: 1, plannedDays: 1 },
+    days: [{ day: 1, stops: [{ ...chiangMaiPlan.days[0].stops[0], id: 'same-name-different-place' }] }],
+  } }));
+  await page.goto('/trip-planner?place=doi-suthep');
+  await page.getByRole('button', { name: 'เพิ่มเป็นจุดแวะที่สนใจ' }).click();
+  const setup = page.getByRole('form', { name: 'ตั้งเงื่อนไขทริป' });
+  await setup.getByLabel('จำนวนวัน').fill('1');
+  await setup.getByLabel('งบประมาณ (บาท)').fill('1500');
+  await setup.getByRole('button', { name: 'จัดแผนเที่ยว', exact: true }).click();
+  await expect(page.getByText(/แผนนี้ยังไม่มีจุดแวะที่ขอ · วัดพระธาตุดอยสุเทพ/)).toBeVisible();
+});
+
+test('missing place context keeps English trip setup and chat usable', async ({ page }) => {
+  await page.route('**/api/places/missing-trip-reference', route => route.fulfill({
+    status: 404, json: { error: 'Not found' },
+  }));
+  await page.goto('/trip-planner?place=missing-trip-reference&locale=en');
+  await expect(page.getByText('Destination context unavailable. You can still plan a trip.')).toBeVisible();
+  const setup = page.getByRole('form', { name: 'Set up your trip' });
+  await setup.getByLabel('Destination province').selectOption('เชียงใหม่');
+  await expect(setup.getByRole('option', { name: 'Chiang Mai' })).toBeAttached();
+  await page.getByRole('textbox', { name: 'Message PaiNaiDee AI' }).fill('Chiang Mai 2 days');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByText('What is your total budget in baht?')).toBeVisible();
 });
