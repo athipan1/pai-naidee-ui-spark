@@ -735,3 +735,41 @@ test('missing place context keeps English trip setup and chat usable', async ({ 
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByText('What is your total budget in baht?')).toBeVisible();
 });
+
+test('mobile shortcuts preserve drafts, switch days by keyboard and never regenerate the plan', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  let plans = 0;
+  await page.route('**/api/ai/trip-plan', route => {
+    plans++;
+    return route.fulfill({ json: chiangMaiPlan });
+  });
+  await page.goto('/trip-planner');
+  const chat = page.getByRole('textbox', { name: 'ข้อความถึง PaiNaiDee AI' });
+  await chat.fill('อยากเที่ยวเชียงใหม่ 3 วัน งบ 6000 บาท');
+  await chat.press('Enter');
+  const nav = page.getByRole('navigation', { name: 'ทางลัดในทริป' });
+  await expect(nav.getByText('แผนล่าสุด')).toBeVisible();
+  await expect(page.getByText('จัดแผนครบตามจำนวนวันที่ขอ', { exact: false })).toBeInViewport();
+  await chat.fill('เพิ่มวันพักหนึ่งวัน');
+  await nav.getByText('ดูงบ').click();
+  await expect(page.getByRole('heading', { name: 'งบทริปตามรายการ' })).toBeInViewport();
+  await nav.getByText('แผนล่าสุด').click();
+  await expect(page.getByRole('heading', { name: 'แผนเที่ยวรายวัน' })).toBeInViewport();
+  const tabs = page.getByRole('tab');
+  expect(await nav.getByRole("button").evaluateAll(buttons => buttons.every(b => b.offsetHeight >= 44 && b.offsetWidth >= 44))).toBe(true);
+  await tabs.first().press('ArrowLeft');
+  await expect(tabs.last()).toBeFocused();
+  await expect(page.getByRole('tabpanel', { name: 'วันที่ 3' })).toContainText('แม่กำปอง');
+  await tabs.last().press('Home');
+  await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+  await nav.getByText('แก้ไขทริป').click();
+  await expect(page.getByLabel('จำนวนวัน')).toHaveValue('3');
+  await page.getByLabel('จำนวนวัน').fill('4');
+  await nav.getByText('ข้อความล่าสุด').click();
+  await expect(chat).toHaveValue('เพิ่มวันพักหนึ่งวัน');
+  await nav.getByText('แก้ไขทริป').click();
+  await expect(page.getByLabel('จำนวนวัน')).toHaveValue('4');
+  expect(await page.locator('main').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(plans).toBe(1);
+});
