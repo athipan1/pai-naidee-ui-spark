@@ -12,6 +12,7 @@ import {
 } from '@/shared/utils/tripContext';
 import TripTimelineMap from './TripTimelineMap';
 import { TripReference, TripSetup, type TripSetupFields, type TripSetupSubmission } from './TripSetup';
+import { TripShortcuts } from './TripShortcuts';
 import TripTimeSchedule from './TripTimeSchedule';
 import TripPreferences, { PreferencePlaceActions } from './TripPreferences';
 import { PROFILE_KEY, profilePlace, rankingHints, readProfile, toggleProfilePlace, writeProfile,
@@ -130,6 +131,16 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
  const [admissions,setAdmissions]=useState<AdmissionLine[]>([]);
  const [freeAlternatives,setFreeAlternatives]=useState<FreeAlternative[]>([]);
  const [hasPlan,setHasPlan]=useState(false);
+ const setupPanel=useRef<HTMLDetailsElement>(null);
+ const latestReply=useRef<HTMLDivElement>(null);
+ const latestPlan=useRef<HTMLDivElement>(null);
+ const budgetPanel=useRef<HTMLDivElement>(null);
+ const lastPlanId=messages.reduce<number|undefined>((id,message)=>message.plan?message.id:id,undefined);
+ const previousRoute=useRef(selectedRoute);
+ const jump=(target:HTMLElement|null)=>{
+  target?.focus({preventScroll:true});
+  target?.scrollIntoView?.({block:'start'});
+ };
  const bottom=useRef<HTMLDivElement>(null);
  const facets=useQuery({queryKey:['places','facets'],queryFn:({signal})=>getRailwayPlaceFacets(signal),staleTime:300000});
  const provinces=facets.data?.provinces??[];
@@ -160,10 +171,14 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
  },[referenceDetail,referenceId,th]);
  useEffect(()=>{
   // Keep the setup and handoff visible until there is conversation to follow.
+  const routeChanged=selectedRoute!==previousRoute.current;
+  previousRoute.current=selectedRoute;
   if(!messages.length&&!pending&&!selectedRoute)return;
   try{
    const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-   bottom.current?.scrollIntoView({behavior:reduced?'instant':'smooth',block:'end'});
+   const reply=!routeChanged&&!pending&&messages[messages.length-1]?.role==='assistant';
+   const target=reply?latestReply.current:bottom.current;
+   target?.scrollIntoView({behavior:reduced?'instant':'smooth',block:reply?'start':'end'});
   }catch{
    // Scrolling is optional; browser failures must not crash the chat.
   }
@@ -207,7 +222,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
  };
  const selectRoute=(choice:RouteChoice,options:RouteChoice[],context=trip)=>{
    if (selectedRoute?.choice.id===choice.id) {
-     bottom.current?.scrollIntoView({behavior:'smooth',block:'end'});
+     bottom.current?.scrollIntoView({behavior:'auto',block:'end'});
      return;
    }
    // Stop a pre-selection plan from rendering later with the old unallocated budget.
@@ -425,22 +440,32 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
  const routeLedger=selectedRoute?.ledger??null;
  const previewLedger=displayTotal!==null?tripExpenseLedger(displayTotal,routeLedger?.outbound??null,selectedRoute?{...expenses,outbound:undefined}:expenses,admissions,hasPlan):null;
  const cheaper=selectedRoute&&previewLedger?.overBudget?cheaperRoute(selectedRoute.choice,selectedRoute.options,details.people,routeLedger?.outbound??null):null;
- return <div className="relative flex h-[100dvh] min-h-0 w-full max-w-full min-w-0 flex-col overflow-hidden bg-background">
+ return <div className="trip-setup-theme relative flex h-[100dvh] min-h-0 w-full max-w-full min-w-0 flex-col overflow-hidden bg-background">
   <header className="z-20 flex w-full min-w-0 shrink-0 items-center gap-2 border-b bg-background/95 px-3 py-3 backdrop-blur sm:gap-3 sm:px-4">
-   <Link to="/" aria-label={th?'กลับหน้าแรก':'Home'} className="shrink-0 rounded-full p-2 hover:bg-muted"><ArrowLeft className="h-5 w-5"/></Link>
-   <span className="flex h-10 w-10 items-center justify-center rounded-full bg-teal-500/15 text-teal-500"><Sparkles className="h-5 w-5"/></span>
+   <Link to="/" aria-label={th?'กลับหน้าแรก':'Home'} className="flex size-[44px] shrink-0 items-center justify-center rounded-full hover:bg-muted"><ArrowLeft className="h-5 w-5"/></Link>
+   <span className="hidden h-10 w-10 items-center sm:flex justify-center rounded-full bg-teal-500/15 text-teal-500"><Sparkles className="h-5 w-5"/></span>
    <div className="min-w-0 flex-1"><h1 className="font-semibold">PaiNaiDee AI</h1><p className="text-xs text-muted-foreground">{th?'ผู้ช่วยวางแผนเที่ยวส่วนตัว':'Your personal trip planner'}</p></div>
-   <button type="button" className="shrink-0 rounded-lg border px-2 py-2 text-xs" aria-expanded={openSaved}
+   <button type="button" className="min-h-[44px] shrink-0 rounded-lg border px-2 py-2 text-xs" aria-expanded={openSaved}
      onClick={()=>setOpenSaved(v=>!v)}>{th?'แผนที่บันทึก':'Saved trips'}</button>
-   <button type="button" onClick={resetChat} aria-label={th?'เริ่มแชตใหม่':'New chat'} className="shrink-0 rounded-full border p-2"><Plus className="h-5 w-5"/></button>
+   <button type="button" onClick={resetChat} aria-label={th?'เริ่มแชตใหม่':'New chat'} className="flex size-[44px] shrink-0 items-center justify-center rounded-full border"><Plus className="h-5 w-5"/></button>
   </header>
+  {!!messages.length&&<TripShortcuts th={th}
+    edit={()=>{
+     if(!setupPanel.current)return;
+     setupPanel.current.open=true;
+     jump(setupPanel.current.querySelector('summary'));
+    }}
+    reply={()=>jump(latestReply.current)}
+    itinerary={lastPlanId!==undefined?()=>jump(latestPlan.current):undefined}
+    budget={displayTotal!==null&&details.province?()=>jump(budgetPanel.current):undefined}
+  />}
   <main className="min-h-0 min-w-0 w-full flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-4 sm:px-6" aria-label={th?'บทสนทนาวางแผนเที่ยว':'Trip planning conversation'}>
    <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-4">
     {referenceId&&<TripReference th={th} detail={referenceDetail} loading={reference.isLoading} waypoint={waypoint}
      added={waypointAdded} limitReached={waypointLimit} pending={pending} onToggle={toggleWaypoint}/>}
     {profile&&referenceDetail&&<PreferencePlaceActions th={th} profile={profile} onToggle={togglePlace}
      places={[profilePlace({id:referenceDetail.id,name:referenceDetail.nameLocal||referenceDetail.name})].filter((p):p is ProfilePlace=>p!==null)}/>}
-    <details open={!messages.length} className="group min-w-0">
+    <details ref={setupPanel} open={!messages.length} className="group min-w-0">
      <summary className="mb-2 flex gap-2 min-h-[44px] cursor-pointer items-center rounded-xl border bg-card px-4 text-sm font-semibold group-open:mb-3">
       {th?'ตั้งค่าทริปด้วยแบบฟอร์ม':'Trip setup form'}
       <span aria-hidden className="ml-auto transition-transform group-open:rotate-180 motion-reduce:transition-none">⌄</span>
@@ -479,18 +504,24 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
       trip.budget!==null?`${money(trip.budget)}${trip.budgetUnit==='person_day'?(th?' / คน / วัน':' / person / day'):''}`:null,
       trip.waypoints.length?`${th?'จุดแวะ:':'Stops:'} ${trip.waypoints.map(w=>w.name).join(', ')}`:null,
      ].filter(Boolean).join(' · ')}</p>
-     <button type="button" onClick={saveTrip} className="mt-2 rounded-lg border px-3 py-2 text-xs">{activeSavedId?(th?'อัปเดตแผนที่บันทึก':'Update saved trip'):(th?'บันทึกทริป':'Save trip')}</button>
+     <button type="button" onClick={saveTrip} className="mt-2 min-h-[44px] rounded-lg border px-3 py-2 text-xs">{activeSavedId?(th?'อัปเดตแผนที่บันทึก':'Update saved trip'):(th?'บันทึกทริป':'Save trip')}</button>
     </section>}
     {saveStatus&&<p role="status" className="text-xs text-muted-foreground">{saveStatus}</p>}
     {!messages.length&&<div className="space-y-4 py-10 text-center"><span className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-teal-500/10 text-teal-500"><Sparkles className="h-8 w-8"/></span><h2 className="text-2xl font-bold">{th?'อยากไปเที่ยวที่ไหน?':'Where would you like to go?'}</h2><p className="text-sm text-muted-foreground">{th?'บอกจังหวัด จำนวนวัน งบรวม และสไตล์ที่ชอบได้เลย':'Tell me your destination, days, budget and travel style'}</p><button type="button" onClick={()=>submit(th?'อยากเที่ยวเชียงใหม่ 3 วัน งบ 6000 บาท เน้นธรรมชาติ ไม่อยากขับรถไกล':'Chiang Mai 3 days budget 6000 baht nature short drives')} className="rounded-2xl border px-4 py-3 text-left text-sm hover:bg-muted">{th?'ลอง: เชียงใหม่ 3 วัน งบ 6,000 บาท เน้นธรรมชาติ':'Try: Chiang Mai, 3 days, ฿6,000, nature'}</button></div>}
-    {messages.map(message=><div key={message.id} className={message.role==='user'?'flex min-w-0 justify-end':'flex min-w-0 items-start gap-1.5 sm:gap-2'}>
-     {message.role==='assistant'&&<span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-500/15 text-teal-500"><Bot className="h-4 w-4"/></span>}
-     <div className={`min-w-0 max-w-[calc(100%-2.5rem)] break-words rounded-2xl px-3 py-3 text-sm leading-6 whitespace-pre-line sm:max-w-[88%] sm:px-4 ${message.role==='user'?'rounded-br-sm bg-teal-500/15':'rounded-bl-sm border bg-card'}`}>
-      {message.text}
+    <div role="log" aria-label={th?"ประวัติการสนทนา":"Conversation history"} aria-relevant="additions" className="flex min-w-0 flex-col gap-4">
+    {messages.map((message,index)=><div key={message.id}
+     ref={index===messages.length-1?latestReply:undefined} tabIndex={-1}
+     className={message.plan?'w-full min-w-0 scroll-mt-3 rounded-3xl':message.role==='user'?'flex min-w-0 justify-end':'flex min-w-0 items-start gap-1.5 sm:gap-2'}>
+     {message.role==='assistant'&&!message.plan&&<span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-500/15 text-teal-500"><Bot className="h-4 w-4"/></span>}
+     <div className={message.plan?'min-w-0 rounded-3xl border bg-card p-3 text-[15px] leading-6 shadow-sm [overflow-wrap:anywhere] sm:p-5':`min-w-0 max-w-[calc(100%-2.5rem)] break-words rounded-2xl px-3 py-3 text-[15px] leading-6 whitespace-pre-line sm:max-w-[88%] sm:px-4 ${message.role==='user'?'rounded-br-sm bg-primary text-primary-foreground':'rounded-bl-sm border bg-card'}`}>
+      {message.plan?<div className="rounded-2xl bg-primary/10 p-4">
+       <p className="mb-2 flex items-center gap-2 text-xs font-bold text-primary"><Sparkles aria-hidden size={16}/>PaiNaiDee AI</p>
+       <p className="whitespace-pre-line">{message.text}</p>
+      </div>:message.text}
       {message.stop&&<p className="mt-2 rounded-lg bg-muted px-3 py-2">
        {message.stop.included?(th?'จัดจุดแวะลงในแผนแล้ว':'Included in this itinerary'):(th?'แผนนี้ยังไม่มีจุดแวะที่ขอ':'The requested stop is missing from this itinerary')} · {message.stop.name}
       </p>}
-      {message.plan&&<div className="mt-4 w-full min-w-0 max-w-full space-y-3 overflow-hidden border-t pt-3"><p className="font-semibold">{th?'แผนเที่ยวรายวัน':'Day-by-day itinerary'}</p>{message.plan.completeness?.status!=='saved'&&message.plan.days?.some(d=>d.stops?.some(Boolean))&&<TripTimeSchedule days={message.plan.days} th={th}/>}<p className="text-xs font-semibold">{th?'แผนที่สถานที่แนะนำ':'Suggested places on the map'}</p><TripTimelineMap key={message.id} th={th} days={message.plan.completeness?.requestedDays??message.plan.days?.length??1} stops={planStops(message.plan)} available={[]} verifiedRoad={message.plan.completeness?.status==='complete'}/><TripCatalogueReferences th={th} places={message.plan.catalogueEvidence}/>{profile&&<PreferencePlaceActions th={th}
+      {message.plan&&<div ref={message.id===lastPlanId?latestPlan:undefined} tabIndex={-1} className="mt-4 w-full min-w-0 max-w-full scroll-mt-3 space-y-4"><h2 className="text-lg font-bold">{th?'แผนเที่ยวรายวัน':'Day-by-day itinerary'}</h2>{message.plan.completeness?.status!=='saved'&&message.plan.days?.some(d=>d.stops?.some(Boolean))&&<TripTimeSchedule days={message.plan.days} th={th}/>}<h3 className="text-base font-semibold">{th?'แผนที่สถานที่แนะนำ':'Suggested places on the map'}</h3><TripTimelineMap key={message.id} th={th} days={message.plan.completeness?.requestedDays??message.plan.days?.length??1} stops={planStops(message.plan)} available={[]} verifiedRoad={message.plan.completeness?.status==='complete'}/><TripCatalogueReferences th={th} places={message.plan.catalogueEvidence}/>{profile&&<PreferencePlaceActions th={th}
        profile={profile} onToggle={togglePlace} places={[...new Map(planStops(message.plan).flatMap(({place})=>{
         if(String(place.source)==='google_places')return [];
         const entry=profilePlace({id:place.id,name:place.nameLocal||place.name});
@@ -499,6 +530,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
      </div>
      {message.role==='user'&&<span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted"><UserRound className="h-4 w-4"/></span>}
     </div>)}
+    </div>
     {transport.destination && <TripTransportCosts key={`${transport.destination}:${transport.origin}`} th={th}
       destinationId={transport.destination} suggestedOrigin={transport.origin}
       selectedRouteId={selectedRoute?.choice.id} onSelectRoute={selectRoute} onOriginChange={() => setSelectedRoute(null)} />}
@@ -517,21 +549,21 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
       onEdit={()=>setSelectedRoute(current=>current?{...current,ledger:null}:null)}
       onContinue={()=>void submit(th?'ช่วยจัดแผนเที่ยวต่อ':'Plan the rest of my trip')}
       pending={pending} />}
-    {displayTotal!==null&&details.province&&<TripExpenseBudget th={th} total={displayTotal}
+    {displayTotal!==null&&details.province&&<div ref={budgetPanel} tabIndex={-1} className="min-w-0 scroll-mt-3 rounded-2xl"><TripExpenseBudget th={th} total={displayTotal}
       outbound={routeLedger?.outbound??null} outboundEstimated={Boolean(routeLedger?.estimated)} allowManualOutbound={!selectedRoute}
       inputs={expenses} admissions={admissions} freeAlternatives={freeAlternatives} hasPlan={hasPlan}
       pending={pending} days={trip.days} onChange={setExpenses}
       onFreePlan={()=>void submit(th?'จัดแผนใหม่โดยเน้นที่เข้าฟรี':'Replan with free admission',true)}
       onShorterTrip={()=>void submit(th?`เปลี่ยนเป็น ${Math.max(1,(trip.days??1)-1)} วัน`:
-       `Change to ${Math.max(1,(trip.days??1)-1)} days`)} />}
-    {pending&&<div role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="h-4 w-4 animate-spin"/>{th?'กำลังจัดทริปและตรวจเส้นทางถนน...':'Planning and verifying road routes...'}</div>}
+       `Change to ${Math.max(1,(trip.days??1)-1)} days`)} /></div>}
+    {pending&&<div role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="h-4 w-4 animate-spin motion-reduce:animate-none"/>{th?'กำลังจัดทริปและตรวจเส้นทางถนน...':'Planning and verifying road routes...'}</div>}
     <div ref={bottom}/>
    </div>
   </main>
   <form onSubmit={e=>{e.preventDefault();void submit();}} className="z-30 w-full min-w-0 shrink-0 border-t bg-background px-2 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 sm:px-3">
-   <div className="mx-auto flex w-full min-w-0 max-w-3xl items-end gap-2 rounded-3xl border bg-card p-2 shadow-sm">
-    <textarea ref={composer} aria-label={th?'ข้อความถึง PaiNaiDee AI':'Message PaiNaiDee AI'} rows={1} maxLength={500} value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void submit();}}} placeholder={th?'ถามเรื่องทริปหรือบอกสถานที่ที่อยากไป...':'Ask about your next trip...'} className="max-h-32 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-base outline-none"/>
-    <button type="submit" disabled={pending||!draft.trim()||facets.isLoading} aria-label={th?'ส่งข้อความ':'Send'} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-teal-500 text-slate-950 disabled:opacity-40"><Send className="h-5 w-5"/></button>
+   <div className="mx-auto flex w-full min-w-0 max-w-3xl items-end gap-2 rounded-3xl border bg-card p-2 shadow-sm focus-within:ring-2 focus-within:ring-ring">
+    <textarea ref={composer} aria-label={th?'ข้อความถึง PaiNaiDee AI':'Message PaiNaiDee AI'} rows={1} maxLength={500} value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void submit();}}} placeholder={th?'ถามเรื่องทริปหรือบอกสถานที่ที่อยากไป...':'Ask about your next trip...'} className="max-h-32 min-h-[44px] min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-base outline-none"/>
+    <button type="submit" disabled={pending||!draft.trim()||facets.isLoading} aria-label={th?'ส่งข้อความ':'Send'} className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-40"><Send className="h-5 w-5"/></button>
    </div>
    {facets.isError&&<p className="mx-auto mt-1 max-w-3xl text-xs text-red-500">{th?'ไม่สามารถโหลดรายชื่อจังหวัดได้ กรุณาลองใหม่':'Unable to load provinces. Please retry.'}</p>}
    <div className="mx-auto mt-1 flex max-w-3xl items-center justify-center gap-4 text-[11px] text-muted-foreground"><Link to="/privacy" className="hover:underline">Privacy Policy</Link><Link to="/terms" className="hover:underline">Terms of Use</Link></div>
