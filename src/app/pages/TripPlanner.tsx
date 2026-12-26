@@ -1,3 +1,5 @@
+import { TripRevisionDialog } from './TripRevisionDialog';
+import { withSetup, type prepareRevision, type SelectedRoute } from './tripRevision';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
@@ -25,7 +27,7 @@ import NationwideTransportPicker from './NationwideTransportPicker';
 import TripRouteBudget from './TripRouteBudget';
 import TripExpenseBudget from './TripExpenseBudget';
 import { cheaperRoute, readAdmissionLines, tripExpenseLedger, type AdmissionBudget, type AdmissionLine, type ExpenseInputs, type FreeAlternative } from '@/shared/transport/tripExpenses';
-import { makeRouteLedger, type RouteChoice, type RouteLedger } from '@/shared/transport/routeBudget';
+import { makeRouteLedger, type RouteChoice } from '@/shared/transport/routeBudget';
 import type { TripStop } from '@/shared/utils/tripPlanner';
 import type { AttractionDetail } from '@/shared/types/attraction';
 
@@ -48,7 +50,6 @@ type BasicTripPlanResponse = {
   stops?: Array<{ day: number; place: TripPlanPlace }>;
   legs?: Array<{ day: number; from: string; to: string } & NonNullable<ScheduleLeg['road']>>;
 };
-type SelectedRoute = { choice: RouteChoice; options:RouteChoice[]; initialBudget: number | null; initialOutbound: number | null; ledger: RouteLedger | null };
 type RequestedStop = { name: string; included: boolean };
 type Message = { id: number; role: 'user' | 'assistant'; text: string; plan?: TripPlanResponse; stop?: RequestedStop };
 const API='https://painaidee-api-production.up.railway.app';
@@ -131,15 +132,24 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
  const [admissions,setAdmissions]=useState<AdmissionLine[]>([]);
  const [freeAlternatives,setFreeAlternatives]=useState<FreeAlternative[]>([]);
  const [hasPlan,setHasPlan]=useState(false);
+ const [review,setReview]=useState<TripSetupSubmission|null>(null);
+ const [revisionError,setRevisionError]=useState('');
  const setupPanel=useRef<HTMLDetailsElement>(null);
  const latestReply=useRef<HTMLDivElement>(null);
  const latestPlan=useRef<HTMLDivElement>(null);
  const budgetPanel=useRef<HTMLDivElement>(null);
  const lastPlanId=messages.reduce<number|undefined>((id,message)=>message.plan?message.id:id,undefined);
  const previousRoute=useRef(selectedRoute);
+ const revisionReady=useRef(false);
+ const restoreEditor=useRef(false);
  const jump=(target:HTMLElement|null)=>{
   target?.focus({preventScroll:true});
   target?.scrollIntoView?.({block:'start'});
+ };
+ const editTrip=()=>{
+  if(!setupPanel.current)return;
+  setupPanel.current.open=true;
+  jump(setupPanel.current.querySelector('summary'));
  };
  const bottom=useRef<HTMLDivElement>(null);
  const facets=useQuery({queryKey:['places','facets'],queryFn:({signal})=>getRailwayPlaceFacets(signal),staleTime:300000});
@@ -173,22 +183,28 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
   // Keep the setup and handoff visible until there is conversation to follow.
   const routeChanged=selectedRoute!==previousRoute.current;
   previousRoute.current=selectedRoute;
-  if(!messages.length&&!pending&&!selectedRoute)return;
+  if(restoreEditor.current){
+   restoreEditor.current=false;
+   jump(setupPanel.current?.querySelector<HTMLButtonElement>('button[type="submit"]')??null);
+   return;
+  }
+  if(review||(!messages.length&&!pending&&!selectedRoute))return;
   try{
    const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-   const reply=!routeChanged&&!pending&&messages[messages.length-1]?.role==='assistant';
+   const reply=(!routeChanged||revisionReady.current)&&!pending&&messages[messages.length-1]?.role==='assistant';
+   revisionReady.current=false;
    const target=reply?latestReply.current:bottom.current;
    target?.scrollIntoView({behavior:reduced?'instant':'smooth',block:reply?'start':'end'});
   }catch{
    // Scrolling is optional; browser failures must not crash the chat.
   }
- },[messages,pending,selectedRoute]);
+ },[messages,pending,selectedRoute,review]);
  const add=(role:Message['role'],text:string,plan?:TripPlanResponse,stop?:RequestedStop)=>
   setMessages(m=>[...m,{id:Date.now()+Math.random(),role,text,plan,stop}]);
  const transport=transportFromTrip(trip);
  const setupTrip:TripSetupFields={
   destinations:trip.destinations.length?trip.destinations:referenceProvince&&provinces.includes(referenceProvince)?[referenceProvince]:[],
-  days:trip.days,people:trip.people,budget:trip.budget,budgetUnit:trip.budgetUnit,transport:trip.transport,
+  days:trip.days,people:trip.people,budget:trip.budget,budgetUnit:trip.budgetUnit,transport:selectedRoute?'public':trip.transport,
  };
  const toggleWaypoint=()=>{
   if(!waypoint || request.current || (!waypointAdded&&waypointLimit))return;
@@ -249,20 +265,19 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
   selectRoute(choice,options,next);
   composer.current?.focus();
  };
- const submit=async(textOverride?:string,preferFree=false,setup?:TripSetupSubmission)=>{
+ const submit=async(textOverride?:string,preferFree=false,setup?:TripSetupSubmission,revision?:ReturnType<typeof prepareRevision>)=>{
   const value=(textOverride??draft).trim();
   if(!value||request.current||facets.isLoading)return;
   if(!setup)setDraft('');
-  add('user',value);setSaveStatus('');
+  if(!revision){add('user',value);setSaveStatus('');}
+  setRevisionError('');
   const controller=new AbortController();
   request.current=controller;
   setPending(true);setMascotStatus('thinking');
   try{
    let next:TripContext;
    if(setup){
-    next=applyTripPatch(trip,{...setup,
-     waypoints:trip.waypoints.filter(point=>point.province===null||setup.destinations.includes(point.province)),
-    });
+    next=revision?.next??withSetup(trip,setup);
    }else{
     const local=extractLocalTurn(value,trip,provinces);
     let inferred={};
@@ -280,29 +295,33 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
     if(request.current!==controller)return;
     next=applyTripPatch(trip,{...inferred,...local});
    }
-   setTrip(next);
-   const scopeChanged=(trip.days!==null&&next.days!==trip.days)||(trip.people!==null&&next.people!==trip.people)||
-    (trip.origin!==null&&next.origin!==trip.origin)||next.transport!==trip.transport||
-    (trip.destinations.length>0&&next.destinations.join('|')!==trip.destinations.join('|'));
-   const currentExpenses=scopeChanged?{}:expenses;
-   if(scopeChanged)setExpenses({});
-   if(JSON.stringify(next)!==JSON.stringify(trip))setLastItinerary([]);
-   if(scopeChanged||next.style!==trip.style||JSON.stringify(next.waypoints)!==JSON.stringify(trip.waypoints)){
-    setAdmissions([]);setFreeAlternatives([]);setHasPlan(false);
-   }
-   const nextTransport=transportFromTrip(next);
-   const sameRoute=nextTransport.destination===transport.destination&&nextTransport.origin===transport.origin
-    &&next.transport===trip.transport;
    const parsed=toTripIntent(next,th);
-   let ride=sameRoute?selectedRoute:null;
-   if(!sameRoute&&selectedRoute)setSelectedRoute(null);
-   if(ride&&next.people!==trip.people){
-    // A confirmed group fare cannot be reused for a different group size.
-    // Complete estimates can be safely recomputed; incomplete fares need confirmation again.
-    const initialOutbound=ride.choice.estimatePerPerson!==null?Math.round(ride.choice.estimatePerPerson*parsed.people*100)/100:null;
-    ride={...ride,initialBudget:parsed.totalBudget,initialOutbound,
-     ledger:parsed.totalBudget!==null&&initialOutbound!==null?makeRouteLedger(parsed.totalBudget,initialOutbound,true):null};
-    setSelectedRoute(ride);
+   let ride=revision?revision.ride:selectedRoute;
+   let currentExpenses=revision?.inputs??expenses;
+   if(!revision){
+    setTrip(next);
+    const scopeChanged=(trip.days!==null&&next.days!==trip.days)||(trip.people!==null&&next.people!==trip.people)||
+     (trip.origin!==null&&next.origin!==trip.origin)||next.transport!==trip.transport||
+     (trip.destinations.length>0&&next.destinations.join('|')!==trip.destinations.join('|'));
+    currentExpenses=scopeChanged?{}:expenses;
+    if(scopeChanged)setExpenses({});
+    if(JSON.stringify(next)!==JSON.stringify(trip))setLastItinerary([]);
+    if(scopeChanged||next.style!==trip.style||JSON.stringify(next.waypoints)!==JSON.stringify(trip.waypoints)){
+     setAdmissions([]);setFreeAlternatives([]);setHasPlan(false);
+    }
+    const nextTransport=transportFromTrip(next);
+    const sameRoute=nextTransport.destination===transport.destination&&nextTransport.origin===transport.origin
+     &&next.transport===trip.transport;
+    if(!sameRoute)ride=null;
+    if(!sameRoute&&selectedRoute)setSelectedRoute(null);
+    if(ride&&next.people!==trip.people){
+     // A confirmed group fare cannot be reused for a different group size.
+     // Complete estimates can be safely recomputed; incomplete fares need confirmation again.
+     const initialOutbound=ride.choice.estimatePerPerson!==null?Math.round(ride.choice.estimatePerPerson*parsed.people*100)/100:null;
+     ride={...ride,initialBudget:parsed.totalBudget,initialOutbound,
+      ledger:parsed.totalBudget!==null&&initialOutbound!==null?makeRouteLedger(parsed.totalBudget,initialOutbound,true):null};
+     setSelectedRoute(ride);
+    }
    }
    if(ride&&!ride.ledger){
     add('assistant',th?'บันทึกงบและค่าเดินทางขาไปในการ์ดก่อนนะครับ แล้วค่อยจัดแผนจากงบที่เหลือ':'Save the outbound fare and budget in the card before planning with the balance.');
@@ -312,7 +331,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
    if(question){add('assistant',question);setMascotStatus('idle');return;}
    const total=parsed.totalBudget!;
    const travel=ride?.ledger?makeRouteLedger(total,ride.ledger.outbound,ride.ledger.estimated):null;
-   if(ride?.ledger&&travel&&travel.total!==ride.ledger.total){
+   if(!revision&&ride?.ledger&&travel&&travel.total!==ride.ledger.total){
     setSelectedRoute({...ride,initialBudget:travel.total,ledger:travel});
    }
    const beforeAdmission=tripExpenseLedger(total,travel?.outbound??null,currentExpenses,[],false);
@@ -389,6 +408,17 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
     }
    }finally{clearTimeout(timeout);}
    if(request.current!==controller)return;
+   if(revision){
+    if(!result?.days?.some(day=>day.stops?.some(Boolean)))throw Error(th?'ยังไม่มีสถานที่สำหรับแผนใหม่ ลองปรับเงื่อนไขอีกครั้ง':'No stops found. Try adjusting your trip.');
+    revisionReady.current=true;
+    if(setupPanel.current)setupPanel.current.open=false;
+    setTrip(next);
+    setExpenses(revision.inputs);
+    setSelectedRoute(revision.ride);
+    setReview(null);
+    setSaveStatus('');
+    add('user',value);
+   }
    setMascotStatus(result?.days?.some(day=>day.stops?.some(Boolean))?'success':'idle');
    const complete=result?.completeness?.status==='complete';
    const source=usedFallback||result?.provider==='smart_fallback'?(th?'Smart Planner สร้างแผนจากสถานที่และเส้นทางที่ตรวจสอบได้':'Smart Planner used checked destinations and roads'):result?.recovery?.googlePlacesUsed?(th?'AI + Smart Planner เสริมสถานที่จาก Google Maps':'AI + Smart Planner supplemented by Google Maps'):result?.recovery?(th?'AI + Smart Planner เติมเฉพาะส่วนที่ขาด':'AI + Smart Planner filled missing parts'):(th?'AI จัดแผนและตรวจเงื่อนไขแล้ว':'AI planned and checked the trip');
@@ -400,18 +430,38 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
    setHasPlan(true);
    setFreeAlternatives(Array.isArray(result?.budget?.freeAlternatives)?result.budget!.freeAlternatives!.slice(0,4):[]);
    if(preferFree)setExpenses(previous=>({...previous,admissions:undefined}));
-   const stop:RequestedStop|undefined=referenceDetail&&waypointAdded
+   const stop:RequestedStop|undefined=referenceDetail&&next.waypoints.some(matchesWaypoint)
     ? {name:(th?referenceDetail.nameLocal||referenceDetail.name:referenceDetail.name),
        included:Boolean(result?.days?.some(day=>day.stops?.some(place=>place?.id===referenceDetail.id)))}
     : undefined;
    add('assistant',`${multi}\n${complete?(th?'จัดแผนครบตามจำนวนวันที่ขอ':'All requested days planned'):(th?'แผนบางส่วน: ยังมีวันที่หรือเส้นทางที่ตรวจสอบไม่ครบ':'Partial plan: some days or roads remain unverified')}\n${requested} · ${parsed.days} ${th?'วัน':'days'} · ${money(available)} ${beforeAdmission.fixed===0?(th?'งบที่ระบุ':'requested budget'):
     balance!==undefined&&beforeAdmission.fixed===travel?.outbound?(th?'งบหลังหักค่าเดินทางขาไป':'budget after outbound travel'):(th?'งบหลังหักรายการที่ทราบ':'budget after known costs')}`,result,stop);
-  }catch(error){if(request.current!==controller)return;setMascotStatus('error');if(!setup)setDraft(previous=>previous||value);add('assistant',error instanceof Error&&error.name==='AbortError'?(th?'การสร้างแผนใช้เวลานานเกินไป กรุณาลองใหม่':'Request timed out. Please retry.'):(error instanceof Error?error.message:(th?'เกิดข้อผิดพลาด กรุณาลองใหม่':'Something went wrong.')));}
+  }catch(error){
+   if(request.current!==controller)return;
+   setMascotStatus('error');
+   const reason=error instanceof Error&&error.name==='AbortError'
+    ? (th?'การสร้างแผนใช้เวลานานเกินไป กรุณาลองใหม่':'Request timed out. Please retry.')
+    : (error instanceof Error?error.message:(th?'เกิดข้อผิดพลาด กรุณาลองใหม่':'Something went wrong.'));
+   if(revision){setRevisionError(reason);return;}
+   if(!setup)setDraft(previous=>previous||value);
+   add('assistant',reason);
+  }
   finally{
    if(request.current===controller){request.current=null;setPending(false);}
   }
  };
+ const cancelReview=()=>{
+  restoreEditor.current=true;
+  const active=request.current;
+  request.current=null;
+  active?.abort();
+  setPending(false);
+  setMascotStatus('idle');
+  setRevisionError('');
+  setReview(null);
+ };
  const resetChat=()=>{
+  setReview(null);
   const active=request.current;
   request.current=null;
   active?.abort();
@@ -426,14 +476,15 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
   setDraft('');
   setMascotStatus('idle');
  };
- const submitSetup=(fields:TripSetupSubmission)=>{
+ const submitSetup=(fields:TripSetupSubmission,revision?:ReturnType<typeof prepareRevision>)=>{
+  if(!revision&&lastPlanId!==undefined){setReview(fields);setRevisionError('');return;}
   const budgetLabel=fields.budgetUnit==='person_day'?(th?'ต่อคนต่อวัน':'per person per day'):(th?'รวมทั้งกลุ่ม':'group total');
   const mode=fields.transport==='public'?(th?'รถสาธารณะ':'Public transport'):(th?'ขับรถเอง':'Self-drive');
   const destination=fields.destinations.map(name=>tripProvinceLabel(name,th)).join(' → ');
   const summary=th
    ? `${destination} · ${fields.days} วัน · ${fields.people} คน · ${money(fields.budget)} ${budgetLabel} · ${mode}`
    : `${destination} · ${fields.days} days · ${fields.people} travelers · ${money(fields.budget)} ${budgetLabel} · ${mode}`;
-  void submit(summary,false,fields);
+  void submit(summary,false,fields,revision);
  };
  const details=toTripIntent(trip,th);
  const displayTotal=selectedRoute?.ledger?.total??details.totalBudget;
@@ -441,6 +492,8 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
  const previewLedger=displayTotal!==null?tripExpenseLedger(displayTotal,routeLedger?.outbound??null,selectedRoute?{...expenses,outbound:undefined}:expenses,admissions,hasPlan):null;
  const cheaper=selectedRoute&&previewLedger?.overBudget?cheaperRoute(selectedRoute.choice,selectedRoute.options,details.people,routeLedger?.outbound??null):null;
  return <div className="trip-setup-theme relative flex h-[100dvh] min-h-0 w-full max-w-full min-w-0 flex-col overflow-hidden bg-background">
+  {review&&<TripRevisionDialog th={th} trip={trip} fields={review} route={selectedRoute} expenses={expenses}
+    pending={pending} error={revisionError} onCancel={cancelReview} onConfirm={revision=>submitSetup(review,revision)}/>}
   <header className="z-20 flex w-full min-w-0 shrink-0 items-center gap-2 border-b bg-background/95 px-3 py-3 backdrop-blur sm:gap-3 sm:px-4">
    <Link to="/" aria-label={th?'กลับหน้าแรก':'Home'} className="flex size-[44px] shrink-0 items-center justify-center rounded-full hover:bg-muted"><ArrowLeft className="h-5 w-5"/></Link>
    <span className="hidden h-10 w-10 items-center sm:flex justify-center rounded-full bg-teal-500/15 text-teal-500"><Sparkles className="h-5 w-5"/></span>
@@ -450,11 +503,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
    <button type="button" onClick={resetChat} aria-label={th?'เริ่มแชตใหม่':'New chat'} className="flex size-[44px] shrink-0 items-center justify-center rounded-full border"><Plus className="h-5 w-5"/></button>
   </header>
   {!!messages.length&&<TripShortcuts th={th}
-    edit={()=>{
-     if(!setupPanel.current)return;
-     setupPanel.current.open=true;
-     jump(setupPanel.current.querySelector('summary'));
-    }}
+    edit={editTrip}
     reply={()=>jump(latestReply.current)}
     itinerary={lastPlanId!==undefined?()=>jump(latestPlan.current):undefined}
     budget={displayTotal!==null&&details.province?()=>jump(budgetPanel.current):undefined}
@@ -471,7 +520,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
       <span aria-hidden className="ml-auto transition-transform group-open:rotate-180 motion-reduce:transition-none">⌄</span>
      </summary>
      <TripSetup key={JSON.stringify(setupTrip)} th={th} trip={setupTrip} provinces={provinces}
-      loaded={facets.isSuccess} pending={pending} onSubmit={submitSetup}/>
+      loaded={facets.isSuccess} pending={pending} editing={lastPlanId!==undefined} onSubmit={submitSetup}/>
      {facets.isError&&<Button type="button" variant="outline" onClick={()=>void facets.refetch()} className="mt-2 min-h-[44px]">
       {th?'ลองโหลดจังหวัดอีกครั้ง':'Retry loading provinces'}
      </Button>}
@@ -521,7 +570,12 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
       {message.stop&&<p className="mt-2 rounded-lg bg-muted px-3 py-2">
        {message.stop.included?(th?'จัดจุดแวะลงในแผนแล้ว':'Included in this itinerary'):(th?'แผนนี้ยังไม่มีจุดแวะที่ขอ':'The requested stop is missing from this itinerary')} · {message.stop.name}
       </p>}
-      {message.plan&&<div ref={message.id===lastPlanId?latestPlan:undefined} tabIndex={-1} className="mt-4 w-full min-w-0 max-w-full scroll-mt-3 space-y-4"><h2 className="text-lg font-bold">{th?'แผนเที่ยวรายวัน':'Day-by-day itinerary'}</h2>{message.plan.completeness?.status!=='saved'&&message.plan.days?.some(d=>d.stops?.some(Boolean))&&<TripTimeSchedule days={message.plan.days} th={th}/>}<h3 className="text-base font-semibold">{th?'แผนที่สถานที่แนะนำ':'Suggested places on the map'}</h3><TripTimelineMap key={message.id} th={th} days={message.plan.completeness?.requestedDays??message.plan.days?.length??1} stops={planStops(message.plan)} available={[]} verifiedRoad={message.plan.completeness?.status==='complete'}/><TripCatalogueReferences th={th} places={message.plan.catalogueEvidence}/>{profile&&<PreferencePlaceActions th={th}
+      {message.plan&&<div ref={message.id===lastPlanId?latestPlan:undefined} tabIndex={-1} className="mt-4 w-full min-w-0 max-w-full scroll-mt-3 space-y-4"><div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-bold">{th?'แผนเที่ยวรายวัน':'Day-by-day itinerary'}</h2>
+        {message.id===lastPlanId&&<Button variant="outline" type="button" className="min-h-[44px] rounded-xl text-primary" disabled={pending} onClick={editTrip}>
+         {th?'ปรับเงื่อนไขทริป':'Adjust trip details'}
+        </Button>}
+       </div>{message.plan.completeness?.status!=='saved'&&message.plan.days?.some(d=>d.stops?.some(Boolean))&&<TripTimeSchedule days={message.plan.days} th={th}/>}<h3 className="text-base font-semibold">{th?'แผนที่สถานที่แนะนำ':'Suggested places on the map'}</h3><TripTimelineMap key={message.id} th={th} days={message.plan.completeness?.requestedDays??message.plan.days?.length??1} stops={planStops(message.plan)} available={[]} verifiedRoad={message.plan.completeness?.status==='complete'}/><TripCatalogueReferences th={th} places={message.plan.catalogueEvidence}/>{profile&&<PreferencePlaceActions th={th}
        profile={profile} onToggle={togglePlace} places={[...new Map(planStops(message.plan).flatMap(({place})=>{
         if(String(place.source)==='google_places')return [];
         const entry=profilePlace({id:place.id,name:place.nameLocal||place.name});

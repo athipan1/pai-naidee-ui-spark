@@ -16,11 +16,12 @@ type SetupProps = {
   trip: TripSetupFields;
   provinces: string[];
   loaded: boolean;
+  editing?: boolean;
   pending: boolean;
   onSubmit: (fields: TripSetupSubmission) => void;
 };
 
-export function TripSetup({ th, trip, provinces, loaded, pending, onSubmit }: SetupProps) {
+export function TripSetup({ th, trip, provinces, loaded, pending, editing, onSubmit }: SetupProps) {
   const heading = useId();
   const [error, setError] = useState('');
   const selected = trip.destinations[0] ?? '';
@@ -105,7 +106,7 @@ export function TripSetup({ th, trip, provinces, loaded, pending, onSubmit }: Se
       </fieldset>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <Button type="submit" disabled={!loaded || pending} className="min-h-[44px] w-full sm:w-auto sm:justify-self-start">
-        {pending ? (th ? 'กำลังจัดแผน…' : 'Planning…') : (th ? 'จัดแผนเที่ยว' : 'Create trip plan')}
+        {pending ? (th ? 'กำลังจัดแผน…' : 'Planning…') : editing ? (th ? 'ตรวจเงื่อนไขก่อนสร้างใหม่' : 'Review changes') : (th ? 'จัดแผนเที่ยว' : 'Create trip plan')}
       </Button>
     </form>
   );
