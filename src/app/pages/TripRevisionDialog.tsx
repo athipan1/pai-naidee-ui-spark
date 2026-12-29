@@ -50,7 +50,8 @@ export function TripRevisionDialog({ th, trip, fields, route, expenses, pending,
         {missing && fare && <p role="alert" className="text-sm text-destructive">{th ? 'ระบุค่าโดยสาร 0–500,000 บาท ทศนิยมไม่เกิน 2 ตำแหน่ง' : 'Enter ฿0–500,000 with up to two decimal places.'}</p>}
         {route && !ride && <p className="text-sm">{th ? 'เส้นทางเดิมไม่ตรงกับเงื่อนไขใหม่ จึงไม่หักค่าโดยสารเดิม' : 'Your previous route no longer applies. Its fare will be removed.'}</p>}
         {review.resetExpenses && Object.values(expenses).some(Boolean) && <p className="text-sm">{th ? 'กรอกค่าใช้จ่ายที่เคยระบุใหม่หลังเปลี่ยนเงื่อนไข' : 'Re-enter manual expenses after changing the trip details.'}</p>}
-        {review.next.waypoints.length < trip.waypoints.length && <p className="text-sm">{th ? 'จุดแวะนอกจังหวัดที่เลือกจะถูกนำออก' : 'Stops outside the selected provinces will be removed.'}</p>}
+        {fields.omitStops && <p className="text-sm">{th ? 'ยืนยันการจัดแผนโดยไม่บังคับจุดแวะเดิม' : 'Plan without requiring the previous stops'} · {trip.waypoints.map(p => p.name).join(', ')}</p>}
+        {!fields.omitStops && review.next.waypoints.length < trip.waypoints.length && <p className="text-sm">{th ? 'จุดแวะนอกจังหวัดที่เลือกจะถูกนำออก' : 'Stops outside the selected provinces will be removed.'}</p>}
         {(!review.valid && !missing || error) && <p role="alert" className="text-sm text-destructive">{error || (th ? 'กรุณาปรับงบให้เพียงพอกับค่าใช้จ่าย' : 'Adjust the budget to cover your costs.')}</p>}
         <Button disabled={!review.valid || pending} className="min-h-[44px] whitespace-normal" onClick={() => onConfirm(review)}>
           {pending ? (th ? 'กำลังสร้างแผน…' : 'Planning…') : (th ? 'ยืนยันและสร้างแผนใหม่' : 'Confirm and replan')}

@@ -12,9 +12,10 @@ export type SelectedRoute = {
 };
 
 export function withSetup(trip: TripContext, fields: TripSetupSubmission) {
+  const { omitStops, ...setup } = fields;
   return applyTripPatch(trip, {
-    ...fields,
-    waypoints: trip.waypoints.filter(p => p.province === null || fields.destinations.includes(p.province)),
+    ...setup,
+    waypoints: omitStops ? [] : trip.waypoints.filter(p => p.province === null || fields.destinations.includes(p.province)),
   });
 }
 
@@ -26,7 +27,7 @@ export function prepareRevision(trip: TripContext, fields: TripSetupSubmission, 
   const after = transportFromTrip(next);
   const sameDestination = trip.destinations[0] === next.destinations[0] &&
     before.destination === after.destination && before.origin === after.origin;
-  const keep = route && sameDestination && fields.transport === 'public' ? route : null;
+  const keep = route && !fields.omitStops && sameDestination && fields.transport === 'public' ? route : null;
   const partyChanged = (trip.people ?? 1) !== fields.people;
   const resetExpenses = partyChanged || trip.days !== fields.days || !sameDestination ||
     (route ? !keep : trip.transport !== fields.transport) || trip.destinations.join('|') !== fields.destinations.join('|');

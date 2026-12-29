@@ -3,8 +3,18 @@ const { createRateLimiter } = require('./security.cjs');
 const { roadLeg } = require('./ai-trip-plan.cjs');
 const valid = p => p && typeof p.id === 'string' && p.id.length < 120 && Number.isFinite(p.coordinates?.lat) && Number.isFinite(p.coordinates?.lng) && p.coordinates.lat >= 5 && p.coordinates.lat <= 21 && p.coordinates.lng >= 97 && p.coordinates.lng <= 106;
 const identity = p => ({id:p.id,name:p.name,nameLocal:p.nameLocal,province:p.province,category:p.category,rating:p.rating,reviewCount:p.reviewCount,image:p.image,publishedPrimaryImage:p.publishedPrimaryImage,imageIssues:p.imageIssues,mediaCredits:p.mediaCredits,images:Array.isArray(p.images)?p.images:[],tags:Array.isArray(p.tags)?p.tags:[],coordinates:{lat:p.coordinates.lat,lng:p.coordinates.lng}});
-async function rankRoadStops(places,{days,maxRoadMinutes=90,mode='car'},route=roadLeg){
-  const pool=[...new Map(places.filter(valid).map(p=>[p.id,p])).values()].slice(0,40);
+const normalized = name => String(name || '').normalize('NFC').trim().toLowerCase().replace(/\s+/g,'');
+function waypointMatch(point, place) {
+  if(point.id)return place.id===point.id;
+  const name=normalized(point.name);
+  if(['เขาสก','khaosok'].includes(name))return place.id==='curated-khao-sok-national-park';
+  return !!name && [place.name,place.nameLocal].some(label=>normalized(label)===name);
+}
+async function rankRoadStops(places,{days,maxRoadMinutes=90,mode='car',waypoints=[]},route=roadLeg){
+  const all=[...new Map(places.filter(valid).map(p=>[p.id,p])).values()];
+  const anchors=waypoints.map(point=>all.find(p=>waypointMatch(point,p)));
+  if(anchors.some(p=>!p))return {status:'unavailable',stops:[],legs:[],routingCalls:0};
+  const pool=[...new Set([...anchors,...all])].slice(0,40);
   const used=new Set(),output=[],legs=[],rejectedCounts={LONG_DRIVE:0,ROUTE_UNVERIFIED:0};
   const cache=new Map();let calls=0;
   const lookup=async(a,b)=>{
@@ -17,11 +27,14 @@ async function rankRoadStops(places,{days,maxRoadMinutes=90,mode='car'},route=ro
     return road;
   };
   for(let day=1;day<=days;day++){
+    // Never start a new day at an unrelated place just because it is next in the catalogue.
+    if(day>1 && anchors.length && !anchors.some(p=>!used.has(p.id)))break;
     let prev=null;
     for(let order=1;order<=3;order++){
       const available=pool.filter(p=>!used.has(p.id));
       if(!available.length)break;
-      if(!prev){const first=available[0];output.push({id:first.id,day,order,place:identity(first)});used.add(first.id);prev=first;continue;}
+      if(!prev){const first=anchors.find(p=>!used.has(p.id))||available[0];output.push({id:first.id,day,order,place:identity(first)});used.add(first.id);prev=first;continue;}
+      if(anchors.length && mode==='public')break;
       const evaluated=[];
       // Bound provider calls: nearest geographic candidates are only a shortlist,
       // never evidence of road distance or time.
@@ -39,21 +52,25 @@ async function rankRoadStops(places,{days,maxRoadMinutes=90,mode='car'},route=ro
       used.add(best.candidate.id);prev=best.candidate;
     }
   }
+  if(anchors.some(p=>!used.has(p.id)))return {status:'unavailable',stops:[],legs:[],routingCalls:calls};
   const complete=Array.from({length:days},(_,i)=>output.filter(p=>p.day===i+1).length>=2).every(Boolean)
     && legs.length===output.length-days;
-  return {status:complete?'complete':'partial',stops:output,legs,rejectedCounts,routingCalls:calls,roadVerified:true};
+  return {status:complete?'complete':'partial',stops:output,legs,rejectedCounts,routingCalls:calls,roadVerified:legs.length>0};
 }
 function registerBasicTripRoadRoutes(app,{listPlaces,route=roadLeg}){
  const limiter=createRateLimiter({windowMs:60_000,max:5,keyPrefix:'basic-road-trip'});
  app.post('/api/trips/basic-road-plan',limiter,async(req,res)=>{
-  const {province,days,transport,maxRoadMinutes}=req.body||{};
+  const {province,days,transport,maxRoadMinutes,waypoints=[]}=req.body||{};
+  if(!Array.isArray(waypoints)||waypoints.length>5||waypoints.some(p=>!p||typeof p.name!=='string'||!p.name.trim()||p.name.length>160||
+    (p.id!==undefined&&(typeof p.id!=='string'||!p.id.trim()||p.id.length>=120))))return res.status(400).json({code:'INVALID_WAYPOINTS'});
   if(typeof province!=='string'||!province.trim()||province.length>80||!Number.isInteger(days)||days<1||days>5||!['car','public'].includes(transport)||!Number.isFinite(maxRoadMinutes)||maxRoadMinutes<15||maxRoadMinutes>240)return res.status(400).json({code:'INVALID_REQUEST'});
   try{
    const pages=[];
    for(let page=1;page<=3;page++){const r=await listPlaces({province,limit:50,page});const batch=Array.isArray(r.attractions)?r.attractions:[];pages.push(...batch);if(batch.length<50)break;}
    const candidates=[...new Map(pages.filter(valid).map(p=>[p.id,p])).values()];
    if(!candidates.length)return res.status(422).json({code:'NO_PLACES'});
-   const result=await rankRoadStops(candidates,{days,maxRoadMinutes,mode:transport},route);
+   const result=await rankRoadStops(candidates.filter(p=>!waypoints.length||p.province===province),{days,maxRoadMinutes,mode:transport,waypoints},route);
+   if(result.status==='unavailable')return res.status(422).json({code:'WAYPOINT_UNAVAILABLE'});
    return res.json(result);
   }catch(error){console.error('Basic road planner failed:',error?.message);return res.status(503).json({code:'ROUTE_SERVICE_UNAVAILABLE'});}
  });

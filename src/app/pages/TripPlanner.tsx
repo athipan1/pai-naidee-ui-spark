@@ -54,6 +54,10 @@ type RequestedStop = { name: string; included: boolean };
 type Message = { id: number; role: 'user' | 'assistant'; text: string; plan?: TripPlanResponse; stop?: RequestedStop };
 const API='https://painaidee-api-production.up.railway.app';
 const money=(n:number)=>'฿'+n.toLocaleString('th-TH');
+const stopKey=(value?:string)=>value?.normalize('NFC').trim().toLowerCase().replace(/\s+/g,'');
+const missingStop=(name:string,th:boolean)=>Error(th
+ ? 'แผนนี้ยังไม่มีจุดแวะที่ขอ · '+name+' กรุณาแก้ไขทริปเพื่อลองใหม่ หรือเลือกยอมรับแผนอื่นในแบบฟอร์ม'
+ : 'The requested stop is missing from this itinerary · '+name+'. Edit your trip to retry or allow an alternative in the form.');
 const missingPrompt=(intent:TripIntent,th:boolean)=>{
   if(!intent.province)return th?'อยากไปเที่ยวจังหวัดไหนครับ?':'Which province would you like to visit?';
   if(intent.days<1||intent.days>5)return th?'อยากเที่ยวกี่วันครับ? (1–5 วัน)':'How many days? (1–5)';
@@ -354,6 +358,8 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
     const segments=allocateProvinceDays(next.destinations,parsed.days,available);
     const planFor=async(segment:typeof segments[number]):Promise<TripPlanResponse>=>{
      const {province,days,budget}=segment;
+     const waypoints=next.waypoints.filter(point=>point.province===province||(!point.province&&segment.offset===0))
+      .map(point=>({name:point.name,...(referenceDetail&&matchesWaypoint(point)?{id:referenceDetail.id}:{})}));
      const personalization=rankingHints(readProfile());
      const response=await fetch(API+'/api/ai/trip-plan',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({message:itineraryMessage(next,province,budget,days,parsed.people),
@@ -379,7 +385,8 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
      }
      usedFallback=true;
      const fallback=await fetch(API+'/api/trips/basic-road-plan',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({province,days,transport:parsed.transport,maxRoadMinutes:parsed.avoidLongDrives?45:90}),signal:controller.signal});
+      body:JSON.stringify({province,days,waypoints,transport:parsed.transport,maxRoadMinutes:parsed.avoidLongDrives?45:90}),signal:controller.signal});
+     if(fallback.status===422&&waypoints.length)throw missingStop(waypoints.map(p=>p.name).join(', '),th);
      if(!fallback.ok)throw Error(th?`ยังไม่มีสถานที่หรือเส้นทางที่ตรวจสอบได้ครบสำหรับ ${province}`:`There are not enough verified places or roads for ${province}.`);
      const basic:BasicTripPlanResponse=await fallback.json();
      return {province,days:Array.from({length:days},(_,i)=>({day:i+1,
@@ -408,6 +415,17 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
     }
    }finally{clearTimeout(timeout);}
    if(request.current!==controller)return;
+   for(const point of next.waypoints){
+    const expectedId=referenceDetail&&matchesWaypoint(point)?referenceDetail.id:undefined;
+    const included=result.days?.some(day=>day.stops?.some(place=>{
+     if(!place||!place.id||(point.province&&place.province&&place.province!==point.province))return false;
+     if(expectedId)return place.id===expectedId;
+     const name=stopKey(point.name);
+     if(['เขาสก','khaosok'].includes(name))return place.id==='curated-khao-sok-national-park';
+     return !!name&&[place.name,place.nameLocal].some(label=>stopKey(label)===name);
+    }));
+    if(!included)throw missingStop(point.name,th);
+   }
    if(revision){
     if(!result?.days?.some(day=>day.stops?.some(Boolean)))throw Error(th?'ยังไม่มีสถานที่สำหรับแผนใหม่ ลองปรับเงื่อนไขอีกครั้ง':'No stops found. Try adjusting your trip.');
     revisionReady.current=true;
@@ -421,7 +439,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
    }
    setMascotStatus(result?.days?.some(day=>day.stops?.some(Boolean))?'success':'idle');
    const complete=result?.completeness?.status==='complete';
-   const source=usedFallback||result?.provider==='smart_fallback'?(th?'Smart Planner สร้างแผนจากสถานที่และเส้นทางที่ตรวจสอบได้':'Smart Planner used checked destinations and roads'):result?.recovery?.googlePlacesUsed?(th?'AI + Smart Planner เสริมสถานที่จาก Google Maps':'AI + Smart Planner supplemented by Google Maps'):result?.recovery?(th?'AI + Smart Planner เติมเฉพาะส่วนที่ขาด':'AI + Smart Planner filled missing parts'):(th?'AI จัดแผนและตรวจเงื่อนไขแล้ว':'AI planned and checked the trip');
+   const source=usedFallback||result?.provider==='smart_fallback'?(th?'Smart Planner แสดงสถานที่ที่พบ กรุณาตรวจสอบการเดินทางก่อนออกทริป':'Smart Planner found these places. Check transport before traveling.'):result?.recovery?.googlePlacesUsed?(th?'AI + Smart Planner เสริมสถานที่จาก Google Maps':'AI + Smart Planner supplemented by Google Maps'):result?.recovery?(th?'AI + Smart Planner เติมเฉพาะส่วนที่ขาด':'AI + Smart Planner filled missing parts'):(th?'AI จัดแผนและตรวจเงื่อนไขแล้ว':'AI planned and checked the trip');
    const multi=next.destinations.length>1?(th?'จัดแผนทีละจังหวัด ยังไม่ยืนยันเวลาและค่าเดินทางระหว่างจังหวัด':'Plans by province. Interprovince travel time and costs are not verified.'):source;
    const requested=next.destinations.join(' → ');
    setLastItinerary(savedItinerary(result?.days));
@@ -477,7 +495,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
   setMascotStatus('idle');
  };
  const submitSetup=(fields:TripSetupSubmission,revision?:ReturnType<typeof prepareRevision>)=>{
-  if(!revision&&lastPlanId!==undefined){setReview(fields);setRevisionError('');return;}
+  if(!revision&&(lastPlanId!==undefined||fields.omitStops)){setReview(fields);setRevisionError('');return;}
   const budgetLabel=fields.budgetUnit==='person_day'?(th?'ต่อคนต่อวัน':'per person per day'):(th?'รวมทั้งกลุ่ม':'group total');
   const mode=fields.transport==='public'?(th?'รถสาธารณะ':'Public transport'):(th?'ขับรถเอง':'Self-drive');
   const destination=fields.destinations.map(name=>tripProvinceLabel(name,th)).join(' → ');
@@ -519,7 +537,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
       {th?'ตั้งค่าทริปด้วยแบบฟอร์ม':'Trip setup form'}
       <span aria-hidden className="ml-auto transition-transform group-open:rotate-180 motion-reduce:transition-none">⌄</span>
      </summary>
-     <TripSetup key={JSON.stringify(setupTrip)} th={th} trip={setupTrip} provinces={provinces}
+     <TripSetup key={JSON.stringify([setupTrip,trip.waypoints])} stops={trip.waypoints.map(p=>p.name)} th={th} trip={setupTrip} provinces={provinces}
       loaded={facets.isSuccess} pending={pending} editing={lastPlanId!==undefined} onSubmit={submitSetup}/>
      {facets.isError&&<Button type="button" variant="outline" onClick={()=>void facets.refetch()} className="mt-2 min-h-[44px]">
       {th?'ลองโหลดจังหวัดอีกครั้ง':'Retry loading provinces'}

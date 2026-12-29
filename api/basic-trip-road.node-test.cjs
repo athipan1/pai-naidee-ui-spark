@@ -25,3 +25,16 @@ for(const days of [2,3,4,5]){
   assert.equal(result.status,'partial');assert.equal(result.legs.length,0);
  });
 }
+
+test('public fallback puts the requested park before catalogue order and leaves unverified days empty',async()=>{
+ const island={id:'island',province:'สุราษฎร์ธานี',nameLocal:'อ่าวโฉลกหลำ',coordinates:{lat:9.7,lng:100}};
+ const park={...island,id:'curated-khao-sok-national-park',nameLocal:'อุทยานแห่งชาติเขาสก'};
+ const options={days:2,mode:'public',waypoints:[{name:'เขาสก'}]};
+ const result=await rankRoadStops([...Array.from({length:45},(_,i)=>({...island,id:String(i)})),park],options);
+ assert.equal(result.status,'partial');
+ assert.deepEqual(result.stops.map(x=>x.id),[park.id]);
+ assert.equal(result.routingCalls,0);
+ assert.equal(result.roadVerified,false);
+ assert.equal((await rankRoadStops([island],options)).status,'unavailable');
+ assert.equal((await rankRoadStops([park],{...options,waypoints:[{id:'wrong',name:park.nameLocal}]})).status,'unavailable');
+});
