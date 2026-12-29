@@ -1,0 +1,278 @@
+[
+  {
+    "id": "sok-van",
+    "province": "สุราษฎร์ธานี",
+    "mode": "van",
+    "source": "SiamTickets",
+    "url": "https://siamtickets.com/khao-sok-national-park-to-ratchaprapha-dam/",
+    "day": "next",
+    "noteTh": "ใช้เวลาประมาณ 75–90 นาที เช็กว่ารถรับที่พักของคุณหรือไปรอที่จุดนัดหมาย และยืนยันจุดลงก่อนจองเรือ",
+    "noteEn": "Allow about 75–90 minutes. Confirm hotel coverage or the meeting point and check the drop-off before arranging a boat.",
+    "titleTh": "รถตู้จากย่านเขาสกไปท่าเรือเขื่อนเชี่ยวหลาน",
+    "titleEn": "Shared van from Khao Sok village to Ratchaprapha Pier",
+    "stops": [
+      {
+        "id": "curated-khao-sok-national-park"
+      },
+      {
+        "id": "cms:ebd7ca99-01cc-4935-a6a6-aa9d62eb913f",
+        "minutesFromPrevious": 90
+      }
+    ]
+  },
+  {
+    "id": "lake-tour",
+    "province": "สุราษฎร์ธานี",
+    "mode": "boat",
+    "source": "Khao Sok Travel",
+    "url": "https://www.khaosoktravel.com/khao-sam-kler-three-brothers",
+    "day": "same",
+    "noteTh": "เป็นจุดชมวิวในทัวร์ทะเลสาบ ตรวจว่าทัวร์แวะจุดนี้ รอบเรือทันรถตู้ และมีเรือกลับท่า",
+    "noteEn": "This is a lake tour stop. Confirm the tour includes it, departs after your van arrives and returns to the pier.",
+    "titleTh": "เรือหางยาวจากท่าเรือไปเขาสามเกลอ",
+    "titleEn": "Longtail boat from the pier to Three Brothers",
+    "stops": [
+      {
+        "id": "cms:ebd7ca99-01cc-4935-a6a6-aa9d62eb913f"
+      },
+      {
+        "id": "cms:340df81f-9454-423a-8416-59bd5258a554"
+      }
+    ],
+    "acceptsTransfersFrom": [
+      "sok-van"
+    ]
+  },
+  {
+    "id": "phuket-south",
+    "province": "ภูเก็ต",
+    "mode": "bus",
+    "source": "Phuket Smart Bus",
+    "url": "https://phuketsmartbus.com/timetable",
+    "day": "flex",
+    "noteTh": "ขึ้นสายไปราไวย์ ตรวจฝั่งป้ายและรอบรถ เผื่อเวลาเดินจากหาดและรถติด",
+    "noteEn": "Take the Rawai service. Check the stop direction and timetable. Allow for walking and traffic.",
+    "titleTh": "รถบัส",
+    "titleEn": "Bus",
+    "stops": [
+      {
+        "id": "cms:b2438f57-cece-4be7-ae09-cd2e0036153b",
+        "th": "การไฟฟ้าป่าตอง",
+        "en": "Patong Electricity Office"
+      },
+      {
+        "id": "cms:fc8d46cd-5f9b-4e3a-b3db-f2ea424781e0",
+        "th": "วงเวียนกะรน",
+        "en": "Karon Circle",
+        "minutesFromPrevious": 15
+      },
+      {
+        "id": "cms:3ebe52e0-e035-4da9-a72b-d38f942dfc20",
+        "th": "กะตะไนท์พลาซ่า",
+        "en": "Kata Night Plaza",
+        "minutesFromPrevious": 10
+      },
+      {
+        "id": "cms:cfad4e42-cf65-437a-8e7a-a7460e6a0bcc",
+        "th": "หาดราไวย์",
+        "en": "Rawai Beach",
+        "minutesFromPrevious": 30
+      }
+    ]
+  },
+  {
+    "id": "phuket-north",
+    "province": "ภูเก็ต",
+    "mode": "bus",
+    "source": "Phuket Smart Bus",
+    "url": "https://phuketsmartbus.com/timetable",
+    "day": "flex",
+    "noteTh": "ขึ้นสายไปสนามบิน ตรวจฝั่งป้ายและรอบรถ เผื่อเวลาเดินจากหาดและรถติด",
+    "noteEn": "Take the airport service. Check the stop direction and timetable. Allow for walking and traffic.",
+    "titleTh": "รถบัส",
+    "titleEn": "Bus",
+    "stops": [
+      {
+        "id": "cms:cfad4e42-cf65-437a-8e7a-a7460e6a0bcc",
+        "th": "หาดราไวย์",
+        "en": "Rawai Beach"
+      },
+      {
+        "id": "cms:3ebe52e0-e035-4da9-a72b-d38f942dfc20",
+        "th": "กะตะไนท์พลาซ่า",
+        "en": "Kata Night Plaza",
+        "minutesFromPrevious": 35
+      },
+      {
+        "id": "cms:fc8d46cd-5f9b-4e3a-b3db-f2ea424781e0",
+        "th": "วงเวียนกะรน",
+        "en": "Karon Circle",
+        "minutesFromPrevious": 5
+      },
+      {
+        "id": "cms:b2438f57-cece-4be7-ae09-cd2e0036153b",
+        "th": "ป้อมตำรวจบางลา",
+        "en": "Bangla Police Box",
+        "minutesFromPrevious": 30
+      }
+    ]
+  },
+  {
+    "id": "ao-nang",
+    "province": "กระบี่",
+    "mode": "boat",
+    "source": "Koh Hong",
+    "url": "https://kohhong.com/ao-nang-to-railay-boat/",
+    "day": "flex",
+    "noteTh": "ซื้อตั๋วเรือร่วมที่เคาน์เตอร์หาดอ่าวนาง เรือรอผู้โดยสารครบ ตรวจสภาพทะเลและเที่ยวกลับก่อนลงเรือ",
+    "noteEn": "Ask at the Ao Nang beach counter. Shared boats wait for passengers. Check sea conditions and the last return.",
+    "titleTh": "เรือหางยาว",
+    "titleEn": "Longtail",
+    "stops": [
+      {
+        "id": "curated-ao-nang-beach",
+        "th": "อ่าวนาง",
+        "en": "Ao Nang"
+      },
+      {
+        "id": "curated-railay-beach",
+        "th": "ไร่เลย์ตะวันตก",
+        "en": "Railay West"
+      }
+    ]
+  },
+  {
+    "id": "railay",
+    "province": "กระบี่",
+    "mode": "boat",
+    "source": "Koh Hong",
+    "url": "https://kohhong.com/ao-nang-to-railay-boat/",
+    "day": "flex",
+    "noteTh": "ไปจุดเรือร่วมฝั่งตะวันตก ยืนยันปลายทางอ่าวนางและเที่ยวสุดท้ายกับคนเรือ",
+    "noteEn": "Use the west beach boarding point. Confirm Ao Nang and the last departure with the crew.",
+    "titleTh": "เรือหางยาว",
+    "titleEn": "Longtail",
+    "stops": [
+      {
+        "id": "curated-railay-beach",
+        "th": "ไร่เลย์ตะวันตก",
+        "en": "Railay West"
+      },
+      {
+        "id": "curated-ao-nang-beach",
+        "th": "อ่าวนาง",
+        "en": "Ao Nang"
+      }
+    ]
+  },
+  {
+    "id": "nam-tok",
+    "province": "กาญจนบุรี",
+    "mode": "train",
+    "source": "Seat 61",
+    "url": "https://www.seat61.com/bridge-on-the-river-kwai.htm",
+    "day": "flex",
+    "noteTh": "ขึ้นที่หยุดรถสะพานแควใหญ่ ฝั่งไปน้ำตก ตรวจขบวนที่จอดสะพานถ้ำกระแซและเวลาเที่ยวกลับกับ รฟท.",
+    "noteEn": "Board towards Nam Tok at the halt near the bridge. Confirm the stop and return service with SRT.",
+    "titleTh": "รถไฟ",
+    "titleEn": "Train",
+    "stops": [
+      {
+        "id": "curated-river-kwai-bridge",
+        "th": "สะพานแควใหญ่",
+        "en": "River Kwae Bridge"
+      },
+      {
+        "id": "cms:01e8e86a-0951-47b8-9b11-e9da013d6a3e",
+        "th": "สะพานถ้ำกระแซ",
+        "en": "Tham Krasae Bridge"
+      }
+    ]
+  },
+  {
+    "id": "kwai",
+    "province": "กาญจนบุรี",
+    "mode": "train",
+    "source": "Seat 61",
+    "url": "https://www.seat61.com/bridge-on-the-river-kwai.htm",
+    "day": "flex",
+    "noteTh": "ขึ้นขบวนไปทางกาญจนบุรี ตรวจว่าจอดสะพานแควใหญ่ แล้วเดินต่อไปสะพาน",
+    "noteEn": "Confirm a Kanchanaburi-bound train stops at River Kwae Bridge. Walk from the halt to the bridge.",
+    "titleTh": "รถไฟ",
+    "titleEn": "Train",
+    "stops": [
+      {
+        "id": "cms:01e8e86a-0951-47b8-9b11-e9da013d6a3e",
+        "th": "สะพานถ้ำกระแซ",
+        "en": "Tham Krasae Bridge"
+      },
+      {
+        "id": "curated-river-kwai-bridge",
+        "th": "สะพานแควใหญ่",
+        "en": "River Kwae Bridge"
+      }
+    ]
+  },
+  {
+    "id": "blue-north",
+    "province": "กรุงเทพมหานคร",
+    "mode": "boat",
+    "source": "Chao Phraya Tourist Boat",
+    "url": "https://www.chaophrayatouristboat.com/tourist_boat",
+    "day": "flex",
+    "noteTh": "ตรวจทิศทางและท่าที่เรือจอดก่อนขึ้น เดินจากท่าเตียนไปวัดโพธิ์",
+    "noteEn": "Confirm direction and pier calls. Walk from Tha Tien to Wat Pho.",
+    "titleTh": "เรือธงฟ้า",
+    "titleEn": "Blue flag boat",
+    "stops": [
+      {
+        "id": "curated-wat-arun",
+        "th": "วัดอรุณ",
+        "en": "Wat Arun"
+      },
+      {
+        "id": "curated-wat-pho",
+        "th": "ท่าเตียน",
+        "en": "Tha Tien"
+      },
+      {
+        "id": "cms:27e636ef-1102-40fb-ab37-9c1358936e57",
+        "th": "ท่าช้าง",
+        "en": "Tha Chang",
+        "noteTh": "ตรวจทิศทางและท่าที่เรือจอดก่อนขึ้น เดินจากท่าช้างไปทางเข้าพระบรมมหาราชวัง",
+        "noteEn": "Confirm direction and pier calls. Walk from Tha Chang to the Grand Palace entrance."
+      }
+    ]
+  },
+  {
+    "id": "blue-south",
+    "province": "กรุงเทพมหานคร",
+    "mode": "boat",
+    "source": "Chao Phraya Tourist Boat",
+    "url": "https://www.chaophrayatouristboat.com/tourist_boat",
+    "day": "flex",
+    "noteTh": "ตรวจทิศทางและท่าที่เรือจอดก่อนขึ้น เดินจากท่าเตียนไปวัดโพธิ์",
+    "noteEn": "Confirm direction and pier calls. Walk from Tha Tien to Wat Pho.",
+    "titleTh": "เรือธงฟ้า",
+    "titleEn": "Blue flag boat",
+    "stops": [
+      {
+        "id": "cms:27e636ef-1102-40fb-ab37-9c1358936e57",
+        "th": "ท่าช้าง",
+        "en": "Tha Chang"
+      },
+      {
+        "id": "curated-wat-pho",
+        "th": "ท่าเตียน",
+        "en": "Tha Tien"
+      },
+      {
+        "id": "curated-wat-arun",
+        "th": "วัดอรุณ",
+        "en": "Wat Arun",
+        "noteTh": "ตรวจทิศทางและท่าที่เรือจอดก่อนขึ้น ลงท่าวัดอรุณ",
+        "noteEn": "Confirm direction and pier calls. Get off at Wat Arun Pier."
+      }
+    ]
+  }
+]

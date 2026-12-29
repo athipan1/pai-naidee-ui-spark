@@ -1,5 +1,5 @@
 import publicStopNames from '../../../api/public-stop-names.json';
-import { PublicTripDays } from './PublicTripDays';
+import { PublicTripDays, type PublicTransfer } from './PublicTripDays';
 import { TripRevisionDialog } from './TripRevisionDialog';
 import { withSetup, type prepareRevision, type SelectedRoute } from './tripRevision';
 import { useEffect, useRef, useState } from 'react';
@@ -37,7 +37,7 @@ import { getPlannerDraft, type PlannerStatus } from '@/components/mascot/mascotS
 
 interface Props { currentLanguage: 'th' | 'en'; onMascotStatus?: (status: PlannerStatus) => void }
 type TripPlanPlace = Pick<AttractionDetail, 'id' | 'coordinates' | 'description'> & Partial<AttractionDetail> & Pick<ScheduleStop, 'openingHours'>;
-type TripPlanDay = Omit<ScheduleDay,'stops'> & {stops?: Array<TripPlanPlace | null>};
+type TripPlanDay = Omit<ScheduleDay,'stops'> & {stops?: Array<TripPlanPlace | null>; transfers?: PublicTransfer[]};
 type TripPlanResponse = {
   province: string;
   days?: TripPlanDay[];
@@ -49,6 +49,7 @@ type TripPlanResponse = {
   budget?: { estimatedTotal?: number | null } & Partial<AdmissionBudget>;
 };
 type BasicTripPlanResponse = {
+  transfers?: Array<PublicTransfer & {day:number}>;
   status: string;
   stops?: Array<{ day: number; place: TripPlanPlace }>;
   legs?: Array<{ day: number; from: string; to: string } & NonNullable<ScheduleLeg['road']>>;
@@ -397,6 +398,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
      const basic:BasicTripPlanResponse=await fallback.json();
      return {province,days:Array.from({length:days},(_,i)=>({day:i+1,
       stops:(basic.stops||[]).filter(stop=>stop.day===i+1).map(stop=>stop.place),
+      transfers:basic.transfers?.filter(leg=>leg.day===i+1),
       legs:(basic.legs||[]).filter(leg=>leg.day===i+1).map(({from,to,status,durationMinutes})=>({from,to,road:{status,durationMinutes}})),
      })),
       completeness:{status:basic.status,requestedDays:days,plannedDays:new Set((basic.stops||[]).map(stop=>stop.day)).size},

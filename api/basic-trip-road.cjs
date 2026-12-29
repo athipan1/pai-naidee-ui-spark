@@ -12,7 +12,8 @@ function waypointMatch(point, place) {
   if(['เขาสก','khaosok'].includes(name))return place.id==='curated-khao-sok-national-park';
   return !!name && [place.name,place.nameLocal,...(stopNames[place.id] || [])].some(label=>normalized(label)===name);
 }
-const publicLinks = require('./public-trip-links.json');
+const {connects} = require('./public-network.mjs');
+const {networkFor,orderedPath} = require('./public-path.cjs');
 
 // Suggestions are directional, not evidence of live availability or verified road legs.
 function publicPlan(all, anchors, days, maxRoadMinutes) {
@@ -24,40 +25,28 @@ function publicPlan(all, anchors, days, maxRoadMinutes) {
     stops.push({id:place.id, day, order:++order, place:identity(place)});
     used.add(place.id);
   }
-  const available = edge => byId.get(edge.from)?.province === edge.province &&
-    byId.get(edge.to)?.province === edge.province && !used.has(edge.to) &&
-    (edge.roadMinutesUpper ?? 0) <= maxRoadMinutes &&
-    (edge.nextDay ? day < days : order < 3 || (edge.flexibleDay && day < days));
-  // Only insert intermediate visits if the full path fits. Reserve later
-  // requested stops and keep the fixed day rules on the Khao Sok corridor.
-  function firstHop(origin, destination) {
-    const capacity = day < days ? days - day + 2 : 3 - order;
-    const queue = [{id:origin, depth:0, first:null}];
-    const seen = new Set(used);
-    for (const {id, depth, first} of queue) {
-      if (depth >= capacity) break;
-      for (const edge of publicLinks) {
-        if (edge.from !== id || !edge.flexibleDay || seen.has(edge.to) || !available(edge)) continue;
-        if (edge.to === destination) return first || edge;
-        seen.add(edge.to);
-        queue.push({id:edge.to, depth:depth+1, first:first || edge});
-      }
+  const graph = networkFor(byId, maxRoadMinutes);
+  const path = orderedPath(graph, requested.map(p=>p.id), days);
+  const fits = edge => edge.nextDay ? day<days : order<3 || (edge.flexibleDay && day<days);
+  let first=requested[0];
+  if (!first) {
+    for (const [id,edges] of graph) {
+      if (edges.some(fits)) { first=byId.get(id); break; }
     }
   }
-  // Prefer a connected pair over the arbitrary first catalogue row.
-  const start = requested[0] ? undefined : publicLinks.find(available);
-  const first = requested[0] || byId.get(start?.from) || all[0];
-  if (first) add(first);
+  if (first || all.length) add(first || all[0]);
+  let previous;
   while (stops.length) {
     const prev = stops.at(-1).place;
     const next = requested.find(p => !used.has(p.id));
-    const options = publicLinks.filter(edge => edge.from === prev.id && available(edge));
-    let link = next ? options.find(edge => edge.to === next.id) : options[0];
-    if (!link && next && next === requested.at(-1)) link = firstHop(prev.id, next.id);
+    const planned = path?.[transfers.length];
+    const link = planned?.edge ?? graph.get(prev.id)?.find(edge =>
+      !used.has(edge.to) && fits(edge) && connects(previous,edge) && (!next || edge.to===next.id));
     if (!link && (!next || day === days)) break;
-    if (!link || link.nextDay || (link.flexibleDay && day < days)) { day++; order = 0; }
+    if (planned ? planned.day>day : !link || link.nextDay || (link.flexibleDay && day < days)) { day++; order = 0; }
     const target = link ? byId.get(link.to) : next;
-    transfers.push({day, from:prev.id, to:target.id, status:link ? 'suggested' : 'unknown', mode:link?.mode});
+    transfers.push({day, from:prev.id, to:target.id, status:link ? 'suggested' : 'unknown', mode:link?.mode, line:link?.line});
+    previous=link;
     add(target);
   }
   if (requested.some(p => !used.has(p.id))) return {status:'unavailable',stops:[],legs:[],routingCalls:0};
