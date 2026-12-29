@@ -871,3 +871,48 @@ test('Khao Sok fallback keeps the requested park and refuses an unrelated replac
  await expect(page.getByText('แผนเที่ยวรายวัน')).toHaveCount(2);
  expect(calls).toBe(3);
 });
+
+test('public fallback shows the van and boat without charging or inventing a timetable', async ({page})=>{
+  const calls: number[]=[];
+  await page.route('**/api/ai/trip-plan',r=>r.fulfill({status:422,json:{code:'NO_VERIFIED_ITINERARY'}}));
+  await page.route('**/api/trips/basic-road-plan',r=>{
+    const request=r.request().postDataJSON();
+    expect(request.transport).toBe('public');
+    calls.push(request.days);
+    const pier={...park,id:'cms:ebd7ca99-01cc-4935-a6a6-aa9d62eb913f',nameLocal:'ท่าเรือเทศบาลเขื่อนเชี่ยวหลาน'};
+    const lake={...park,id:'cms:340df81f-9454-423a-8416-59bd5258a554',nameLocal:'เขาสามเกลอ'};
+    return r.fulfill({json:{status:'partial',stops:[{day:1,place:park},{day:2,place:pier},{day:2,place:lake}],legs:[]}});
+  });
+  await page.goto('/trip-planner');
+  const chat=page.getByRole('textbox',{name:'ข้อความถึง PaiNaiDee AI'});
+  const send=page.getByRole('button',{name:'ส่งข้อความ'});
+  await chat.fill('อยู่ระยอง อยากไปเที่ยวเขาสก งบ 5,000 บาท ไป 2 คน');
+  await send.click();
+  await page.getByRole('button',{name:'รถสาธารณะ',exact:true}).click();
+  const ticket=page.getByRole('article',{name:'รถทัวร์ตั๋วเดียวถึงเขาสก'});
+  await expect(ticket.getByRole('link',{name:/BusX/})).toHaveCount(0);
+  await ticket.getByRole('button',{name:'เลือกเส้นทางนี้',exact:true}).click();
+  await expect(page).toHaveURL(/\/trip-planner$/);
+  const budget=page.getByRole('region',{name:'งบหลังเลือกเส้นทาง'});
+  await expect(budget.getByLabel('งบรวมของทริป (บาท)')).toHaveValue('5000');
+  await expect(budget.getByText(/งบคงเหลือ:/)).toHaveCount(0);
+  expect(calls).toHaveLength(0);
+  await budget.getByLabel('ค่าเดินทางขาไปรวมทุกคน (บาท)').fill('1,250');
+  await budget.getByRole('button',{name:'บันทึกแล้วคำนวณงบ'}).click();
+  await expect(budget.getByText('หักค่าเดินทางขาไป: 1,250 บาท')).toBeVisible();
+  await expect(budget.getByText('งบคงเหลือ: 3,750 บาท')).toBeVisible();
+  await expect(budget.getByText('พอถึงสุราษฎร์ฯแล้วจะเที่ยวต่อยังไง?')).toBeVisible();
+  await budget.getByRole('button',{name:'จัดแผนต่อด้วยงบที่เหลือ'}).click();
+  await expect(page.getByText('อยากเที่ยวกี่วันครับ? (1–5 วัน)').last()).toBeVisible();
+  expect(calls).toHaveLength(0);
+  await chat.fill('อยากเที่ยวธรรมชาติ 2 วัน');
+  await send.click();
+  const panel=page.getByRole('region',{name:'การเดินทางรายวัน'});
+  await expect(panel.getByText('วันที่ 2')).toBeVisible();
+  await expect(panel.getByRole('link',{name:/SiamTickets/})).toHaveAttribute('href',/^https:\/\/siamtickets\.com\//);
+  await expect(panel.getByRole('link',{name:/Khao Sok Travel/})).toHaveAttribute('href',/^https:\/\/www\.khaosoktravel\.com\//);
+  await expect(panel).toContainText('ยังไม่ได้ยืนยันรอบ');
+  await expect(page.getByText('ตารางเวลาเที่ยว',{exact:true})).toHaveCount(0);
+  await expect(budget.getByText('งบคงเหลือ: 3,750 บาท')).toBeVisible();
+  expect(calls).toEqual([2]);
+});

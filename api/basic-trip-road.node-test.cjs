@@ -38,3 +38,31 @@ test('public fallback puts the requested park before catalogue order and leaves 
  assert.equal((await rankRoadStops([island],options)).status,'unavailable');
  assert.equal((await rankRoadStops([park],{...options,waypoints:[{id:'wrong',name:park.nameLocal}]})).status,'unavailable');
 });
+
+const [van, boat] = require('./public-trip-links.json');
+const corridor = [van.from,van.to,boat.to].map((id,i)=>({...places[i],id,province:van.province}));
+const publicOptions = {mode:'public',days:2,waypoints:[{name:'เขาสก'}]};
+test('public suggestions span days without claiming verified roads or fares',async()=>{
+ const result=await rankRoadStops([...places,...corridor].reverse(),publicOptions,()=>assert.fail('road call'));
+ assert.deepEqual(result.stops.map(s=>[s.day,s.order,s.id]),[[1,1,van.from],[2,1,van.to],[2,2,boat.to]]);
+ assert.deepEqual(result.transfers.map(t=>[t.status,t.mode]),[['suggested','van'],['suggested','boat']]);
+ assert.equal(result.status,'partial');
+ assert.equal(result.roadVerified,false);
+ assert.deepEqual(result.legs,[]);
+ assert.equal(result.routingCalls,0);
+});
+test('no skipped pier, unrequested third day, long van, or reverse boat',async()=>{
+ const ids=async(input,options={})=>(await rankRoadStops(input,{...publicOptions,...options})).stops.map(s=>s.id);
+ assert.deepEqual(await ids([corridor[0],corridor[2]]),[van.from]);
+ assert.deepEqual(await ids(corridor.slice(0,2)),[van.from,van.to]);
+ assert.deepEqual(await ids(corridor,{days:1}),[van.from]);
+ assert.deepEqual(await ids(corridor,{maxRoadMinutes:45}),[van.from]);
+ assert.deepEqual(await ids([...corridor,...places],{days:5}),corridor.map(p=>p.id));
+ assert.deepEqual(await ids(corridor,{waypoints:[{id:boat.to}]}),[boat.to]);
+ assert.deepEqual(await ids([corridor[0],{...corridor[1],province:'other'}]),[van.from]);
+});
+test('explicit second stop takes priority over suggested connections',async()=>{
+ const result=await rankRoadStops([...corridor,...places],{...publicOptions,waypoints:[{id:van.from},{id:'b'}]});
+ assert.deepEqual(result.stops.map(s=>s.id),[van.from,'b']);
+ assert.equal(result.transfers[0].status,'unknown');
+});
