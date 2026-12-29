@@ -1,3 +1,4 @@
+import publicStopNames from '../../../api/public-stop-names.json';
 import { PublicTripDays } from './PublicTripDays';
 import { TripRevisionDialog } from './TripRevisionDialog';
 import { withSetup, type prepareRevision, type SelectedRoute } from './tripRevision';
@@ -56,6 +57,8 @@ type RequestedStop = { name: string; included: boolean };
 type Message = { id: number; role: 'user' | 'assistant'; text: string; plan?: TripPlanResponse; stop?: RequestedStop };
 const API='https://painaidee-api-production.up.railway.app';
 const money=(n:number)=>'฿'+n.toLocaleString('th-TH');
+const provinceKey=(value?:string)=>value==='กรุงเทพฯ'?'กรุงเทพมหานคร':value;
+const stopNames:Record<string,string[]>=publicStopNames;
 const stopKey=(value?:string)=>value?.normalize('NFC').trim().toLowerCase().replace(/\s+/g,'');
 const missingStop=(name:string,th:boolean)=>Error(th
  ? 'แผนนี้ยังไม่มีจุดแวะที่ขอ · '+name+' กรุณาแก้ไขทริปเพื่อลองใหม่ หรือเลือกยอมรับแผนอื่นในแบบฟอร์ม'
@@ -161,7 +164,8 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
  const facets=useQuery({queryKey:['places','facets'],queryFn:({signal})=>getRailwayPlaceFacets(signal),staleTime:300000});
  const provinces=facets.data?.provinces??[];
  const referenceDetail=reference.data?.id===referenceId ? reference.data : undefined;
- const referenceProvince=referenceDetail?.province.trim();
+ const rawProvince=referenceDetail?.province.trim();
+ const referenceProvince=rawProvince&&provinces.includes(rawProvince)?rawProvince:provinceKey(rawProvince);
  const waypoint=referenceDetail&&referenceProvince&&provinces.includes(referenceProvince)
   ? {name:referenceDetail.nameLocal?.trim()||referenceDetail.name.trim(),province:referenceProvince}
   : undefined;
@@ -420,11 +424,11 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
    for(const point of next.waypoints){
     const expectedId=referenceDetail&&matchesWaypoint(point)?referenceDetail.id:undefined;
     const included=result.days?.some(day=>day.stops?.some(place=>{
-     if(!place||!place.id||(point.province&&place.province&&place.province!==point.province))return false;
+     if(!place||!place.id||(point.province&&place.province&&provinceKey(place.province)!==provinceKey(point.province)))return false;
      if(expectedId)return place.id===expectedId;
      const name=stopKey(point.name);
      if(['เขาสก','khaosok'].includes(name))return place.id==='curated-khao-sok-national-park';
-     return !!name&&[place.name,place.nameLocal].some(label=>stopKey(label)===name);
+     return !!name&&[place.name,place.nameLocal,...(stopNames[place.id]??[])].some(label=>stopKey(label)===name);
     }));
     if(!included)throw missingStop(point.name,th);
    }

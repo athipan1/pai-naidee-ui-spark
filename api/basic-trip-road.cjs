@@ -4,11 +4,13 @@ const { roadLeg } = require('./ai-trip-plan.cjs');
 const valid = p => p && typeof p.id === 'string' && p.id.length < 120 && Number.isFinite(p.coordinates?.lat) && Number.isFinite(p.coordinates?.lng) && p.coordinates.lat >= 5 && p.coordinates.lat <= 21 && p.coordinates.lng >= 97 && p.coordinates.lng <= 106;
 const identity = p => ({id:p.id,name:p.name,nameLocal:p.nameLocal,province:p.province,category:p.category,rating:p.rating,reviewCount:p.reviewCount,image:p.image,publishedPrimaryImage:p.publishedPrimaryImage,imageIssues:p.imageIssues,mediaCredits:p.mediaCredits,images:Array.isArray(p.images)?p.images:[],tags:Array.isArray(p.tags)?p.tags:[],coordinates:{lat:p.coordinates.lat,lng:p.coordinates.lng}});
 const normalized = name => String(name || '').normalize('NFC').trim().toLowerCase().replace(/\s+/g,'');
+const stopNames = require('./public-stop-names.json');
+const provinceKey = name => name === 'กรุงเทพฯ' ? 'กรุงเทพมหานคร' : name;
 function waypointMatch(point, place) {
   if(point.id)return place.id===point.id;
   const name=normalized(point.name);
   if(['เขาสก','khaosok'].includes(name))return place.id==='curated-khao-sok-national-park';
-  return !!name && [place.name,place.nameLocal].some(label=>normalized(label)===name);
+  return !!name && [place.name,place.nameLocal,...(stopNames[place.id] || [])].some(label=>normalized(label)===name);
 }
 const publicLinks = require('./public-trip-links.json');
 
@@ -22,19 +24,38 @@ function publicPlan(all, anchors, days, maxRoadMinutes) {
     stops.push({id:place.id, day, order:++order, place:identity(place)});
     used.add(place.id);
   }
-  const first = requested[0] || all[0];
+  const available = edge => byId.get(edge.from)?.province === edge.province &&
+    byId.get(edge.to)?.province === edge.province && !used.has(edge.to) &&
+    (edge.roadMinutesUpper ?? 0) <= maxRoadMinutes &&
+    (edge.nextDay ? day < days : order < 3 || (edge.flexibleDay && day < days));
+  // Only insert intermediate visits if the full path fits. Reserve later
+  // requested stops and keep the fixed day rules on the Khao Sok corridor.
+  function firstHop(origin, destination) {
+    const capacity = day < days ? days - day + 2 : 3 - order;
+    const queue = [{id:origin, depth:0, first:null}];
+    const seen = new Set(used);
+    for (const {id, depth, first} of queue) {
+      if (depth >= capacity) break;
+      for (const edge of publicLinks) {
+        if (edge.from !== id || !edge.flexibleDay || seen.has(edge.to) || !available(edge)) continue;
+        if (edge.to === destination) return first || edge;
+        seen.add(edge.to);
+        queue.push({id:edge.to, depth:depth+1, first:first || edge});
+      }
+    }
+  }
+  // Prefer a connected pair over the arbitrary first catalogue row.
+  const start = requested[0] ? undefined : publicLinks.find(available);
+  const first = requested[0] || byId.get(start?.from) || all[0];
   if (first) add(first);
   while (stops.length) {
     const prev = stops.at(-1).place;
     const next = requested.find(p => !used.has(p.id));
-    const link = publicLinks.find(edge =>
-      edge.from === prev.id && edge.province === prev.province &&
-      byId.get(edge.to)?.province === edge.province && !used.has(edge.to) &&
-      (!next || edge.to === next.id) &&
-      (edge.nextDay ? day < days : order < 3) &&
-      (edge.mode !== 'van' || edge.roadMinutesUpper <= maxRoadMinutes));
+    const options = publicLinks.filter(edge => edge.from === prev.id && available(edge));
+    let link = next ? options.find(edge => edge.to === next.id) : options[0];
+    if (!link && next && next === requested.at(-1)) link = firstHop(prev.id, next.id);
     if (!link && (!next || day === days)) break;
-    if (!link || link.nextDay) { day++; order = 0; }
+    if (!link || link.nextDay || (link.flexibleDay && day < days)) { day++; order = 0; }
     const target = link ? byId.get(link.to) : next;
     transfers.push({day, from:prev.id, to:target.id, status:link ? 'suggested' : 'unknown', mode:link?.mode});
     add(target);
@@ -44,7 +65,8 @@ function publicPlan(all, anchors, days, maxRoadMinutes) {
 }
 
 async function rankRoadStops(places,{days,maxRoadMinutes=90,mode='car',waypoints=[]},route=roadLeg){
-  const all=[...new Map(places.filter(valid).map(p=>[p.id,p])).values()];
+  const all=[...new Map(places.filter(valid).map(p=>[p.id,p])).values()]
+    .map(p=>mode==='public' && p.province==='กรุงเทพฯ'?{...p,province:provinceKey(p.province)}:p);
   const anchors=waypoints.map(point=>all.find(p=>waypointMatch(point,p)));
   if(anchors.some(p=>!p))return {status:'unavailable',stops:[],legs:[],routingCalls:0};
   if(mode==='public')return publicPlan(all,anchors,days,maxRoadMinutes);
@@ -102,7 +124,7 @@ function registerBasicTripRoadRoutes(app,{listPlaces,route=roadLeg}){
    for(let page=1;page<=3;page++){const r=await listPlaces({province,limit:50,page});const batch=Array.isArray(r.attractions)?r.attractions:[];pages.push(...batch);if(batch.length<50)break;}
    const candidates=[...new Map(pages.filter(valid).map(p=>[p.id,p])).values()];
    if(!candidates.length)return res.status(422).json({code:'NO_PLACES'});
-   const result=await rankRoadStops(candidates.filter(p=>!waypoints.length||p.province===province),{days,maxRoadMinutes,mode:transport,waypoints},route);
+   const result=await rankRoadStops(candidates.filter(p=>(transport!=='public'&&!waypoints.length)||provinceKey(p.province)===provinceKey(province)),{days,maxRoadMinutes,mode:transport,waypoints},route);
    if(result.status==='unavailable')return res.status(422).json({code:'WAYPOINT_UNAVAILABLE'});
    return res.json(result);
   }catch(error){console.error('Basic road planner failed:',error?.message);return res.status(503).json({code:'ROUTE_SERVICE_UNAVAILABLE'});}
