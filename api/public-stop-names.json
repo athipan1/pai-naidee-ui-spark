@@ -1,0 +1,55 @@
+{
+  "cms:b2438f57-cece-4be7-ae09-cd2e0036153b": [
+    "ป่าตอง",
+    "หาดป่าตอง",
+    "Patong Beach"
+  ],
+  "cms:fc8d46cd-5f9b-4e3a-b3db-f2ea424781e0": [
+    "กะรน",
+    "หาดกะรน",
+    "Karon Beach"
+  ],
+  "cms:3ebe52e0-e035-4da9-a72b-d38f942dfc20": [
+    "หาดกะตะ",
+    "หาดกะตะ (กะตะใหญ่)",
+    "Kata Beach"
+  ],
+  "cms:cfad4e42-cf65-437a-8e7a-a7460e6a0bcc": [
+    "ราไวย์",
+    "หาดราไวย์",
+    "Rawai Beach"
+  ],
+  "curated-ao-nang-beach": [
+    "หาดอ่าวนาง",
+    "อ่าวนาง",
+    "Ao Nang Beach"
+  ],
+  "curated-railay-beach": [
+    "ไร่เลย์",
+    "หาดไร่เลย์",
+    "Railay Beach"
+  ],
+  "curated-river-kwai-bridge": [
+    "สะพานข้ามแม่น้ำแคว",
+    "Bridge on the River Kwai"
+  ],
+  "cms:01e8e86a-0951-47b8-9b11-e9da013d6a3e": [
+    "สถานีสะพานถ้ำกระแซ",
+    "ที่หยุดรถไฟสะพานถ้ำกระแซ",
+    "Saphan Tham Krasae Railway Halt"
+  ],
+  "curated-wat-arun": [
+    "วัดอรุณ",
+    "วัดอรุณราชวราราม",
+    "Wat Arun"
+  ],
+  "curated-wat-pho": [
+    "วัดโพธิ์",
+    "วัดพระเชตุพนวิมลมังคลาราม",
+    "Wat Pho"
+  ],
+  "cms:27e636ef-1102-40fb-ab37-9c1358936e57": [
+    "พระบรมมหาราชวัง",
+    "The Grand Palace"
+  ]
+}

@@ -1,4 +1,4 @@
-import { BusFront, Ship, ExternalLink } from 'lucide-react';
+import { BusFront, Ship, TrainFront, ExternalLink } from 'lucide-react';
 import links from '../../../api/public-trip-links.json';
 import type { ScheduleDay } from '@/shared/utils/itinerarySchedule';
 
@@ -14,8 +14,8 @@ export function PublicTripDays({days, th, maxRoadMinutes}: {maxRoadMinutes: numb
       {day.stops?.map((stop,j) => {
         if (!stop) return null;
         const prev = j ? day.stops?.[j-1] : days[i-1]?.stops?.at(-1);
-        const link = links.find(l => l.from===prev?.id && l.to===stop.id && l.nextDay===(j===0) && (l.roadMinutesUpper??0)<=maxRoadMinutes);
-        const Icon = link?.mode==='boat' ? Ship : BusFront;
+        const link = links.find(l => l.from===prev?.id && l.to===stop.id && (l.flexibleDay || l.nextDay===(j===0)) && (l.roadMinutesUpper??0)<=maxRoadMinutes);
+        const Icon = link?.mode==='boat' ? Ship : link?.mode==='train' ? TrainFront : BusFront;
         return <div key={stop.id} className="min-w-0 break-words">
           {link ? <div className="rounded-xl bg-muted/60 px-3 pt-3 text-sm">
             <div className="flex items-start gap-2 font-medium"><Icon aria-hidden className="size-5 shrink-0"/>{th?link.th:link.en}</div>

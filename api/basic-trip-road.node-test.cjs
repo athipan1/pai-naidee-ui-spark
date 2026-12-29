@@ -66,3 +66,57 @@ test('explicit second stop takes priority over suggested connections',async()=>{
  assert.deepEqual(result.stops.map(s=>s.id),[van.from,'b']);
  assert.equal(result.transfers[0].status,'unknown');
 });
+
+const names = require('./public-stop-names.json');
+const connections = require('./public-trip-links.json').filter(edge => edge.flexibleDay);
+const fixture = (id,province) => ({...places[0], id, province, name:names[id].at(-1)});
+for (const edge of connections) {
+ test('directed public connection: '+edge.en, async()=>{
+  const pair = [edge.from,edge.to].map(id=>fixture(id,edge.province));
+  const options = {mode:'public',days:2,waypoints:[{name:names[edge.from][0]},{id:edge.to}]};
+  const result=await rankRoadStops([...pair].reverse(),options,()=>assert.fail('unexpected road lookup'));
+  assert.deepEqual(result.stops.map(s=>[s.id,s.day]),[[edge.from,1],[edge.to,2]]);
+  assert.equal(result.status,'partial');
+  assert.deepEqual(result.transfers,[{day:2,from:edge.from,to:edge.to,status:'suggested',mode:edge.mode}]);
+  assert.equal(result.roadVerified,false);
+  assert.equal(new URL(edge.url).protocol,'https:');
+  assert.ok(edge.th && edge.en && edge.noteTh && edge.noteEn && edge.source);
+  const missing=await rankRoadStops(pair.slice(0,1),options);
+  assert.equal(missing.status,'unavailable');
+ });
+}
+test('a province-only public plan chooses connected stops, respects day capacity and avoids loops',async()=>{
+ const buses=connections.filter(l=>l.mode==='bus');
+ const input=[places[0],...buses.map(l=>fixture(l.from,l.province))];
+ const plan=await rankRoadStops(input,{mode:'public',days:1});
+ assert.deepEqual(plan.stops.map(s=>s.id),buses.slice(0,3).map(l=>l.from));
+ const longer=await rankRoadStops(input,{mode:'public',days:5});
+ assert.equal(longer.stops.length,4);
+ assert.equal(new Set(longer.stops.map(s=>s.id)).size,4);
+ const limited=await rankRoadStops(input,{mode:'public',days:2,maxRoadMinutes:15,waypoints:[{id:buses[2].from}]});
+ assert.ok(!limited.stops.some(s=>s.id===buses[2].to));
+});
+test('Bangkok aliases work together without accepting a place in the wrong province',async()=>{
+ const arun=fixture('curated-wat-arun','กรุงเทพฯ');
+ const pho=fixture('curated-wat-pho','กรุงเทพมหานคร');
+ const options={mode:'public',days:2,waypoints:[{name:'วัดอรุณ'}]};
+ assert.equal((await rankRoadStops([pho,arun],options)).transfers.length,1);
+ assert.equal((await rankRoadStops([{...pho,province:'กระบี่'},arun],options)).transfers.length,0);
+});
+test('Patong to Rawai uses a full chain in either direction or leaves the transfer unknown',async()=>{
+ const ids=connections.filter(l=>l.mode==='bus').slice(0,4).map(l=>l.from);
+ const rows=ids.map(id=>fixture(id,'ภูเก็ต'));
+ const options={days:2,mode:'public',waypoints:[{name:'ป่าตอง'},{name:'ราไวย์'}]};
+ const plan=await rankRoadStops(rows,options);
+ assert.deepEqual(plan.stops.map(s=>s.id),ids);
+ assert.deepEqual(plan.stops.map(s=>s.day),[1,2,2,2]);
+ assert.ok(plan.transfers.every(t=>t.status==='suggested'));
+ const back=await rankRoadStops(rows,{...options,waypoints:[...options.waypoints].reverse()});
+ assert.deepEqual(back.stops.map(s=>s.id),[...ids].reverse());
+ for(const result of [await rankRoadStops(rows.filter((_,i)=>i!==2),options),
+                      await rankRoadStops(rows,{...options,maxRoadMinutes:15})]){
+   assert.deepEqual(result.stops.map(s=>s.id),[ids[0],ids[3]]);
+   assert.equal(result.transfers[0].status,'unknown');
+ }
+ assert.equal((await rankRoadStops(rows,{...options,days:1})).status,'unavailable');
+});

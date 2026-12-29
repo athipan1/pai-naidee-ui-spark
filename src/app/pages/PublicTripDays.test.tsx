@@ -25,3 +25,18 @@ describe('public transfer advice', () => {
     expect(html).toContain('No onward destination');
   });
 });
+
+describe('regional transfer cards',()=>{
+  for(const edge of links.filter(l=>l.flexibleDay)){
+    it('renders '+edge.en+' with its source and no live fare',()=>{
+      const pair=[{day:1,stops:[{id:edge.from},{id:edge.to}]}];
+      for(const th of [true,false]){
+        const html=renderToStaticMarkup(<PublicTripDays days={pair} th={th} maxRoadMinutes={90}/>);
+        expect(html).toContain(th?edge.th:edge.en);
+        expect(html).toContain(edge.url);
+        expect(html).toContain(th?'ยังไม่ได้ยืนยันรอบ':'Suggestions only');
+        expect(html).not.toContain('฿');
+      }
+    });
+  }
+});
