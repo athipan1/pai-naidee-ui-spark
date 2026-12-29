@@ -10,10 +10,44 @@ function waypointMatch(point, place) {
   if(['เขาสก','khaosok'].includes(name))return place.id==='curated-khao-sok-national-park';
   return !!name && [place.name,place.nameLocal].some(label=>normalized(label)===name);
 }
+const publicLinks = require('./public-trip-links.json');
+
+// Suggestions are directional, not evidence of live availability or verified road legs.
+function publicPlan(all, anchors, days, maxRoadMinutes) {
+  const byId = new Map(all.map(p => [p.id, p]));
+  const requested = [...new Set(anchors)];
+  const stops = [], transfers = [], used = new Set();
+  let day = 1, order = 0;
+  function add(place) {
+    stops.push({id:place.id, day, order:++order, place:identity(place)});
+    used.add(place.id);
+  }
+  const first = requested[0] || all[0];
+  if (first) add(first);
+  while (stops.length) {
+    const prev = stops.at(-1).place;
+    const next = requested.find(p => !used.has(p.id));
+    const link = publicLinks.find(edge =>
+      edge.from === prev.id && edge.province === prev.province &&
+      byId.get(edge.to)?.province === edge.province && !used.has(edge.to) &&
+      (!next || edge.to === next.id) &&
+      (edge.nextDay ? day < days : order < 3) &&
+      (edge.mode !== 'van' || edge.roadMinutesUpper <= maxRoadMinutes));
+    if (!link && (!next || day === days)) break;
+    if (!link || link.nextDay) { day++; order = 0; }
+    const target = link ? byId.get(link.to) : next;
+    transfers.push({day, from:prev.id, to:target.id, status:link ? 'suggested' : 'unknown', mode:link?.mode});
+    add(target);
+  }
+  if (requested.some(p => !used.has(p.id))) return {status:'unavailable',stops:[],legs:[],routingCalls:0};
+  return {status:'partial',stops,transfers,legs:[],routingCalls:0,roadVerified:false};
+}
+
 async function rankRoadStops(places,{days,maxRoadMinutes=90,mode='car',waypoints=[]},route=roadLeg){
   const all=[...new Map(places.filter(valid).map(p=>[p.id,p])).values()];
   const anchors=waypoints.map(point=>all.find(p=>waypointMatch(point,p)));
   if(anchors.some(p=>!p))return {status:'unavailable',stops:[],legs:[],routingCalls:0};
+  if(mode==='public')return publicPlan(all,anchors,days,maxRoadMinutes);
   const pool=[...new Set([...anchors,...all])].slice(0,40);
   const used=new Set(),output=[],legs=[],rejectedCounts={LONG_DRIVE:0,ROUTE_UNVERIFIED:0};
   const cache=new Map();let calls=0;
@@ -34,7 +68,6 @@ async function rankRoadStops(places,{days,maxRoadMinutes=90,mode='car',waypoints
       const available=pool.filter(p=>!used.has(p.id));
       if(!available.length)break;
       if(!prev){const first=anchors.find(p=>!used.has(p.id))||available[0];output.push({id:first.id,day,order,place:identity(first)});used.add(first.id);prev=first;continue;}
-      if(anchors.length && mode==='public')break;
       const evaluated=[];
       // Bound provider calls: nearest geographic candidates are only a shortlist,
       // never evidence of road distance or time.

@@ -1,0 +1,29 @@
+[
+  {
+    "from": "curated-khao-sok-national-park",
+    "to": "cms:ebd7ca99-01cc-4935-a6a6-aa9d62eb913f",
+    "province": "สุราษฎร์ธานี",
+    "nextDay": true,
+    "roadMinutesUpper": 90,
+    "mode": "van",
+    "th": "รถตู้จากย่านเขาสกไปท่าเรือเขื่อนเชี่ยวหลาน",
+    "en": "Shared van from Khao Sok village to Ratchaprapha Pier",
+    "noteTh": "ใช้เวลาประมาณ 75–90 นาที เช็กว่ารถรับที่พักของคุณหรือไปรอที่จุดนัดหมาย และยืนยันจุดลงก่อนจองเรือ",
+    "noteEn": "Allow about 75–90 minutes. Confirm hotel coverage or the meeting point and check the drop-off before arranging a boat.",
+    "source": "SiamTickets",
+    "url": "https://siamtickets.com/khao-sok-national-park-to-ratchaprapha-dam/"
+  },
+  {
+    "from": "cms:ebd7ca99-01cc-4935-a6a6-aa9d62eb913f",
+    "to": "cms:340df81f-9454-423a-8416-59bd5258a554",
+    "province": "สุราษฎร์ธานี",
+    "nextDay": false,
+    "mode": "boat",
+    "th": "เรือหางยาวจากท่าเรือไปเขาสามเกลอ",
+    "en": "Longtail boat from the pier to Three Brothers",
+    "noteTh": "เป็นจุดชมวิวในทัวร์ทะเลสาบ ตรวจว่าทัวร์แวะจุดนี้ รอบเรือทันรถตู้ และมีเรือกลับท่า",
+    "noteEn": "This is a lake tour stop. Confirm the tour includes it, departs after your van arrives and returns to the pier.",
+    "source": "Khao Sok Travel",
+    "url": "https://www.khaosoktravel.com/khao-sam-kler-three-brothers"
+  }
+]

@@ -1,3 +1,4 @@
+import { PublicTripDays } from './PublicTripDays';
 import { TripRevisionDialog } from './TripRevisionDialog';
 import { withSetup, type prepareRevision, type SelectedRoute } from './tripRevision';
 import { useEffect, useRef, useState } from 'react';
@@ -40,6 +41,7 @@ type TripPlanResponse = {
   province: string;
   days?: TripPlanDay[];
   completeness?: { status: string; requestedDays: number; plannedDays: number };
+  publicRoadLimit?: number;
   provider?: string;
   catalogueEvidence?: Array<{id:string;name:string;nameLocal:string;province:string;sourceUrl?:string|null;verifiedAt?:string|null}>;
   recovery?: { googlePlacesUsed?: boolean; sources?: Record<string, string> };
@@ -237,7 +239,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
   setLastItinerary(item.itinerary);
   setOpenSaved(false);
   add('assistant',th?'เปิดทริปที่บันทึกแล้วครับ บอกส่วนที่อยากแก้ หรือพิมพ์ “จัดแผนต่อ” ได้เลย':'Your saved trip is open. Tell me what to change, or ask to continue planning.',
-   item.itinerary.some(d=>d.stops.length)?{province:item.trip.destinations[0],days:item.itinerary.map(d=>({...d,stops:d.stops.map(stop=>({...stop,description:''}))})),
+   item.itinerary.some(d=>d.stops.length)?{province:item.trip.destinations[0],publicRoadLimit:item.trip.transport==='public'?(item.trip.avoidLongDrives?45:90):undefined,days:item.itinerary.map(d=>({...d,stops:d.stops.map(stop=>({...stop,description:''}))})),
     completeness:{status:'saved',requestedDays:item.trip.days??item.itinerary.length,plannedDays:item.itinerary.filter(d=>d.stops.length).length}}:undefined);
  };
  const selectRoute=(choice:RouteChoice,options:RouteChoice[],context=trip)=>{
@@ -394,7 +396,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
       legs:(basic.legs||[]).filter(leg=>leg.day===i+1).map(({from,to,status,durationMinutes})=>({from,to,road:{status,durationMinutes}})),
      })),
       completeness:{status:basic.status,requestedDays:days,plannedDays:new Set((basic.stops||[]).map(stop=>stop.day)).size},
-      provider:'smart_fallback',budget:{estimatedTotal:null}};
+      publicRoadLimit:parsed.transport==='public'?(parsed.avoidLongDrives?45:90):undefined,provider:'smart_fallback',budget:{estimatedTotal:null}};
     };
     if(segments.length===1){
      result=await planFor(segments[0]);
@@ -410,7 +412,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
      const admissionBudget:AdmissionBudget={method:'itemized',
       admissions:parts.flatMap(part=>part.status==='fulfilled'?readAdmissionLines(part.value.days??[],part.value.budget):[]),
       freeAlternatives:parts.flatMap(part=>part.status==='fulfilled'&&Array.isArray(part.value.budget?.freeAlternatives)?part.value.budget.freeAlternatives:[]).slice(0,4)};
-     result={province:parsed.province,days,catalogueEvidence,budget:admissionBudget,completeness:{status:'partial',requestedDays:parsed.days,
+     result={province:parsed.province,publicRoadLimit:parsed.transport==='public'&&usedFallback?(parsed.avoidLongDrives?45:90):undefined,days,catalogueEvidence,budget:admissionBudget,completeness:{status:'partial',requestedDays:parsed.days,
        plannedDays:days.filter(day=>day.stops?.length).length}};
     }
    }finally{clearTimeout(timeout);}
@@ -593,7 +595,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
         {message.id===lastPlanId&&<Button variant="outline" type="button" className="min-h-[44px] rounded-xl text-primary" disabled={pending} onClick={editTrip}>
          {th?'ปรับเงื่อนไขทริป':'Adjust trip details'}
         </Button>}
-       </div>{message.plan.completeness?.status!=='saved'&&message.plan.days?.some(d=>d.stops?.some(Boolean))&&<TripTimeSchedule days={message.plan.days} th={th}/>}<h3 className="text-base font-semibold">{th?'แผนที่สถานที่แนะนำ':'Suggested places on the map'}</h3><TripTimelineMap key={message.id} th={th} days={message.plan.completeness?.requestedDays??message.plan.days?.length??1} stops={planStops(message.plan)} available={[]} verifiedRoad={message.plan.completeness?.status==='complete'}/><TripCatalogueReferences th={th} places={message.plan.catalogueEvidence}/>{profile&&<PreferencePlaceActions th={th}
+       </div>{message.plan.publicRoadLimit?<PublicTripDays maxRoadMinutes={message.plan.publicRoadLimit} days={message.plan.days??[]} th={th}/>:message.plan.completeness?.status!=='saved'&&message.plan.days?.some(d=>d.stops?.some(Boolean))&&<TripTimeSchedule days={message.plan.days} th={th}/>}<h3 className="text-base font-semibold">{th?'แผนที่สถานที่แนะนำ':'Suggested places on the map'}</h3><TripTimelineMap key={message.id} th={th} days={message.plan.completeness?.requestedDays??message.plan.days?.length??1} stops={planStops(message.plan)} available={[]} verifiedRoad={message.plan.completeness?.status==='complete'}/><TripCatalogueReferences th={th} places={message.plan.catalogueEvidence}/>{profile&&<PreferencePlaceActions th={th}
        profile={profile} onToggle={togglePlace} places={[...new Map(planStops(message.plan).flatMap(({place})=>{
         if(String(place.source)==='google_places')return [];
         const entry=profilePlace({id:place.id,name:place.nameLocal||place.name});
