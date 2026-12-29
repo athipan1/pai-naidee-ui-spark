@@ -39,7 +39,7 @@ test('public fallback puts the requested park before catalogue order and leaves 
  assert.equal((await rankRoadStops([park],{...options,waypoints:[{id:'wrong',name:park.nameLocal}]})).status,'unavailable');
 });
 
-const [van, boat] = require('./public-trip-links.json');
+const [van, boat] = require('./public-network.mjs').links;
 const corridor = [van.from,van.to,boat.to].map((id,i)=>({...places[i],id,province:van.province}));
 const publicOptions = {mode:'public',days:2,waypoints:[{name:'เขาสก'}]};
 test('public suggestions span days without claiming verified roads or fares',async()=>{
@@ -68,7 +68,7 @@ test('explicit second stop takes priority over suggested connections',async()=>{
 });
 
 const names = require('./public-stop-names.json');
-const connections = require('./public-trip-links.json').filter(edge => edge.flexibleDay);
+const connections = require('./public-network.mjs').links.filter(edge => edge.flexibleDay);
 const fixture = (id,province) => ({...places[0], id, province, name:names[id].at(-1)});
 for (const edge of connections) {
  test('directed public connection: '+edge.en, async()=>{
@@ -77,7 +77,7 @@ for (const edge of connections) {
   const result=await rankRoadStops([...pair].reverse(),options,()=>assert.fail('unexpected road lookup'));
   assert.deepEqual(result.stops.map(s=>[s.id,s.day]),[[edge.from,1],[edge.to,2]]);
   assert.equal(result.status,'partial');
-  assert.deepEqual(result.transfers,[{day:2,from:edge.from,to:edge.to,status:'suggested',mode:edge.mode}]);
+  assert.deepEqual(result.transfers,[{day:2,from:edge.from,to:edge.to,status:'suggested',mode:edge.mode,line:edge.line}]);
   assert.equal(result.roadVerified,false);
   assert.equal(new URL(edge.url).protocol,'https:');
   assert.ok(edge.th && edge.en && edge.noteTh && edge.noteEn && edge.source);
@@ -119,4 +119,60 @@ test('Patong to Rawai uses a full chain in either direction or leaves the transf
    assert.equal(result.transfers[0].status,'unknown');
  }
  assert.equal((await rankRoadStops(rows,{...options,days:1})).status,'unavailable');
+});
+
+const { compileLines, links } = require('./public-network.mjs');
+const { networkFor, orderedPath } = require('./public-path.cjs');
+test('line migration preserves directional stop count and source metadata',()=>{
+ assert.equal(links.length,16);
+ assert.equal(new Set(links.map(l=>l.line)).size,10);
+ for(const edge of links)assert.ok(edge.th && edge.en && edge.source && edge.url.startsWith('https://'));
+});
+test('connects van to boat only through the municipal pier and on the correct day',async()=>{
+ const opts={...publicOptions,waypoints:[{id:van.from},{id:boat.to}]};
+ const plan=await rankRoadStops(corridor,opts);
+ assert.deepEqual(plan.stops.map(s=>[s.id,s.day]),[[van.from,1],[van.to,2],[boat.to,2]]);
+ assert.deepEqual(plan.transfers.map(t=>t.mode),['van','boat']);
+ for (const r of [await rankRoadStops([corridor[0],corridor[2]],opts),
+                  await rankRoadStops(corridor,{...opts,maxRoadMinutes:45})]){
+   assert.deepEqual(r.transfers.map(t=>t.status),['unknown']);
+ }
+ assert.equal((await rankRoadStops(corridor,{...opts,days:1})).status,'unavailable');
+});
+test('routes through intermediates before a non-final waypoint in either direction',async()=>{
+ const ids=connections.filter(l=>l.mode==='bus').slice(0,4).map(l=>l.from);
+ const rows=ids.map(id=>fixture(id,'ภูเก็ต'));
+ for(const chain of [ids,[...ids].reverse()]){
+  const plan=await rankRoadStops(rows,{mode:'public',days:2,waypoints:[chain[0],chain[2],chain[3]].map(id=>({id}))});
+  assert.deepEqual(plan.stops.map(s=>s.id),chain);
+  assert.ok(plan.transfers.every(t=>t.status==='suggested'));
+ }
+});
+test('prefers fewer transfers, rejects unlisted changes, missing stops and reverse service',()=>{
+ const line=(id,ids,acceptsTransfersFrom=[])=>({id,mode:'train',province:'test',source:'test',url:'https://example.org/',day:'flex',
+   titleTh:'สาย',titleEn:'Line',stops:[...ids].map(id=>({id,th:id,en:id})),acceptsTransfersFrom});
+ const map=new Map([...('abcde')].map(id=>[id,{id,province:'test'}]));
+ const graph=(...lines)=>networkFor(map,90,compileLines(lines));
+ const a=line('short','ab'), b=line('change','be',['short']), direct=line('through','acde');
+ assert.equal(orderedPath(graph(a,line('no-change','be')),['a','e'],2),undefined);
+ assert.deepEqual(orderedPath(graph(a,b,direct),['a','e'],2).map(p=>p.edge.to),['c','d','e']);
+ assert.deepEqual(orderedPath(graph(a,b,direct),['a','e'],1).map(p=>p.edge.to),['b','e']);
+ assert.equal(orderedPath(graph(direct),['e','a'],2),undefined);
+ assert.equal(orderedPath(graph(direct),['a','d','c'],2),undefined);
+ map.delete('c');
+ assert.equal(orderedPath(graph(direct),['a','e'],2),undefined);
+ assert.throws(()=>compileLines([line('loop','aba')]));
+ assert.throws(()=>compileLines([a,a]));
+ assert.throws(()=>compileLines([{...a,mode:'bus'}]));
+});
+
+test('adding an ordered stop extends the route without editing other pairs',()=>{
+ const original=require('./public-trip-lines.json').find(l=>l.id==='phuket-south');
+ const stops=[...original.stops,{id:'test-extension',th:'จุดทดสอบ',en:'Test stop',minutesFromPrevious:10}];
+ const edges=compileLines([{...original,stops}]);
+ const rows=new Map(stops.map(s=>[s.id,{province:original.province}]));
+ const path=orderedPath(networkFor(rows,90,edges),[stops[0].id,'test-extension'],2);
+ assert.deepEqual(path.map(p=>p.edge.to),stops.slice(1).map(s=>s.id));
+ assert.equal(path.length,4);
+ assert.deepEqual(path.map(p=>p.day),[1,2,2,2]);
 });
