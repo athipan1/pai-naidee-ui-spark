@@ -19,6 +19,10 @@ const chiangMaiPlan = {
   ],
 };
 
+const park = { id:'curated-khao-sok-national-park', name:'Khao Sok National Park', nameLocal:'อุทยานแห่งชาติเขาสก',
+  province:'สุราษฎร์ธานี', coordinates:{lat:8.91,lng:98.53} };
+const sokPlan = { province:park.province, days:[{day:1,stops:[park]}], completeness:{status:'partial',plannedDays:1,requestedDays:2} };
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     if (location.origin === 'null') return;
@@ -270,7 +274,7 @@ test('the trip planner uses the attraction province rather than the stated origi
   let requestedProvince: unknown;
   await page.route('**/api/ai/trip-plan', route => {
     requestedProvince = route.request().postDataJSON().province;
-    return route.fulfill({ json: { ...chiangMaiPlan, province: 'สุราษฎร์ธานี' } });
+    return route.fulfill({ json: sokPlan });
   });
   await page.goto('/trip-planner');
   await page.getByRole('textbox', { name: 'ข้อความถึง PaiNaiDee AI' }).fill('อยู่ระยอง อยากไปเที่ยวเขาสก 3 วัน งบ 5000 บาท');
@@ -283,7 +287,7 @@ test('choosing a route records the fare, subtracts once and uses the balance for
   const calls: Array<{ budget:number; people:number; province:string; transport:string; days:number }> = [];
   await page.route('**/api/ai/trip-plan', route => {
     calls.push(route.request().postDataJSON());
-    return route.fulfill({json: {...chiangMaiPlan, province:'สุราษฎร์ธานี'}});
+    return route.fulfill({json: sokPlan});
   });
   await page.goto('/trip-planner');
   const chat=page.getByRole('textbox',{name:'ข้อความถึง PaiNaiDee AI'});
@@ -441,8 +445,8 @@ test('time schedule reorders visits and updates weekday closures without guessin
 
 test('expense ledger deducts selected route, shows sourced charges, and replans for free admission when over budget',async({page})=>{
  const calls:Array<{budget:number;budgetPreference?:string}>=[];
- const paid={id:'khao-entry',name:'Khao Sok Entrance',nameLocal:'ทางเข้าเขาสก',province:'สุราษฎร์ธานี',coordinates:{lat:8.91,lng:98.53}};
- const free={...paid,id:'local-free',name:'Free nature walk',nameLocal:'จุดเดินเล่นเข้าฟรี'};
+ const paid={id:park.id,name:'Khao Sok Entrance',nameLocal:'ทางเข้าเขาสก',province:'สุราษฎร์ธานี',coordinates:{lat:8.91,lng:98.53}};
+ const free={...park};
  await page.route('**/api/ai/trip-plan',route=>{
   const request=route.request().postDataJSON();
   calls.push(request);
@@ -453,7 +457,7 @@ test('expense ledger deducts selected route, shows sourced charges, and replans 
    days:[{day:1,stops:[place]}],
    budget:{method:'itemized',estimatedTotal:null,admissions:[
     {id:place.id,name:place.nameLocal,amount:isFree?0:200,sourceUrl:'https://park.example.test/admission',checkedAt:'2026-12-06'},
-   ],freeAlternatives:[{id:free.id,name:free.nameLocal,sourceUrl:'https://park.example.test/free',checkedAt:'2026-12-06'}]},
+   ],freeAlternatives:[{id:'local-free',name:'จุดเดินเล่นเข้าฟรี',sourceUrl:'https://park.example.test/free',checkedAt:'2026-12-06'}]},
   }});
  });
  await page.goto('/trip-planner');
@@ -625,7 +629,7 @@ test('Bangkok Khao Sok direct seller opens separately and uses only the entered 
   });
   await page.route('**/api/ai/trip-plan', route => {
     requests.push(route.request().postDataJSON());
-    return route.fulfill({json:{...chiangMaiPlan,province:'สุราษฎร์ธานี'}});
+    return route.fulfill({json:sokPlan});
   });
 
   await page.goto('/trip-planner');
@@ -834,4 +838,36 @@ test('trip revision waits for confirmation, survives cancellation and retries wi
   await expect(edit).toHaveCount(1);
   await expect(chat).toHaveValue('ขอเพิ่มร้านกาแฟ');
   expect(calls.map(call => call.budget)).toEqual([6000, 7500, 7500, 7500]);
+});
+
+test('Khao Sok fallback keeps the requested park and refuses an unrelated replacement without consent',async({page})=>{
+ let calls=0;
+ await page.route('**/api/ai/trip-plan',r=>r.fulfill({status:422,json:{code:'NO_VERIFIED_ITINERARY'}}));
+ await page.route('**/api/trips/basic-road-plan',r=>{
+  const {waypoints}=r.request().postDataJSON();
+  calls++;
+  expect(waypoints).toEqual(calls===3?[]:[{name:'เขาสก'}]);
+  const place=calls===1?park:{...park,id:'beach',name:'Beach',nameLocal:'ชายหาด'};
+  return r.fulfill({json:{status:'partial',stops:[{day:1,place}],legs:[]}});
+ });
+ await page.goto('/trip-planner');
+ const chat=page.getByRole('textbox',{name:'ข้อความถึง PaiNaiDee AI'});
+ await chat.fill('อยู่ระยอง อยากไปเที่ยวเขาสก 2 วัน งบ 5000 บาท');
+ await chat.press('Enter');
+ await expect(page.getByText('แผนเที่ยวรายวัน')).toBeVisible();
+ await page.getByText('ปรับเงื่อนไขทริป').click();
+ await page.getByLabel('งบประมาณ (บาท)',{exact:true}).fill('6500');
+ const review=page.getByText('ตรวจเงื่อนไขก่อนสร้างใหม่');
+ await review.click();
+ const dialog=page.getByRole('dialog');
+ await dialog.getByText('ยืนยันและสร้างแผนใหม่').click();
+ await expect(dialog.getByRole('alert')).toContainText('เขาสก');
+ await expect(page.locator('[role=log] h2')).toHaveCount(1);
+ await dialog.getByText('กลับไปแก้ไข').click();
+ await page.getByRole('checkbox',{name:/ยอมรับแผนอื่น/}).check();
+ await review.click();
+ expect(calls).toBe(2);
+ await dialog.getByText('ยืนยันและสร้างแผนใหม่').click();
+ await expect(page.getByText('แผนเที่ยวรายวัน')).toHaveCount(2);
+ expect(calls).toBe(3);
 });

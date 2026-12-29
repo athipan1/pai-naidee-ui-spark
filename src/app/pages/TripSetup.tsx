@@ -7,7 +7,7 @@ import type { PlaceRef, TripContext } from '@/shared/utils/tripContext';
 import { tripProvinceLabel } from '@/shared/utils/tripIntent';
 
 export type TripSetupFields = Pick<TripContext, 'destinations' | 'days' | 'people' | 'budget' | 'budgetUnit' | 'transport'>;
-export type TripSetupSubmission = TripSetupFields & { days: number; people: number; budget: number };
+export type TripSetupSubmission = TripSetupFields & { omitStops?: boolean; days: number; people: number; budget: number };
 
 const control = 'min-h-[44px] w-full min-w-0 rounded-xl border border-input bg-background px-3 py-2 text-base focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
@@ -17,11 +17,12 @@ type SetupProps = {
   provinces: string[];
   loaded: boolean;
   editing?: boolean;
+  stops?: string[];
   pending: boolean;
   onSubmit: (fields: TripSetupSubmission) => void;
 };
 
-export function TripSetup({ th, trip, provinces, loaded, pending, editing, onSubmit }: SetupProps) {
+export function TripSetup({ th, trip, provinces, loaded, pending, editing, stops, onSubmit }: SetupProps) {
   const heading = useId();
   const [error, setError] = useState('');
   const selected = trip.destinations[0] ?? '';
@@ -55,7 +56,7 @@ export function TripSetup({ th, trip, provinces, loaded, pending, editing, onSub
       return;
     }
     setError('');
-    onSubmit({ destinations, days, people, budget, budgetUnit, transport });
+    onSubmit({ ...(fields.has('omitStops') ? { omitStops: true } : {}), destinations, days, people, budget, budgetUnit, transport });
   }
 
   return (
@@ -103,6 +104,10 @@ export function TripSetup({ th, trip, provinces, loaded, pending, editing, onSub
             <option value="public">{th ? 'รถสาธารณะ' : 'Public transport'}</option>
           </select>
         </label>
+        {!!stops?.length && <label className="col-span-2 flex min-h-[44px] items-center gap-3 rounded-xl border p-3">
+          <input type="checkbox" name="omitStops" className="size-5 shrink-0"/>
+          <span>{th ? 'ยอมรับแผนอื่นโดยไม่บังคับจุดแวะเหล่านี้' : 'Allow an alternative without these stops'} · {stops.join(', ')}</span>
+        </label>}
       </fieldset>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <Button type="submit" disabled={!loaded || pending} className="min-h-[44px] w-full sm:w-auto sm:justify-self-start">
