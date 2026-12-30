@@ -71,3 +71,24 @@ test('affiliate link can be explicitly approved separately; other paths and look
     assert.deepEqual((await invoke(input, { affiliateUrl })).body.booking, { url: seller, affiliate: false });
   }
 });
+
+test('Vercel preview fare requests accept only the current same-origin host and POST path', () => {
+  const { vercelCorsOptions } = require('./security.cjs');
+  const env = { VERCEL_ENV: 'preview', VERCEL_BRANCH_URL: 'branch.vercel.app', VERCEL_URL: 'build.vercel.app' };
+  const req = { path: '/api/travel/fare-check', method: 'POST', headers: { host: env.VERCEL_BRANCH_URL, origin: 'https://branch.vercel.app' } };
+  for (const host of [env.VERCEL_BRANCH_URL, env.VERCEL_URL]) {
+    const opts = vercelCorsOptions({ ...req, headers: { host, origin: 'https://' + host } }, env);
+    assert.equal(opts.origin, 'https://' + host);
+    assert.deepEqual(opts.methods, ['POST']);
+  }
+  for (const [change, config] of [
+    [{ path: '/api/admin' }, env], [{ method: 'DELETE' }, env],
+    [{ headers: { ...req.headers, host: env.VERCEL_URL } }, env],
+    [{ headers: { host: 'other.vercel.app', origin: 'https://other.vercel.app' } }, env],
+    [{}, { ...env, VERCEL_ENV: 'production' }], [{}, {}],
+  ]) {
+    const input = { ...req, ...change };
+    vercelCorsOptions(input, config).origin(input.headers.origin, error => assert.ok(error));
+  }
+  assert.equal(vercelCorsOptions(req, env).credentials, false);
+});
