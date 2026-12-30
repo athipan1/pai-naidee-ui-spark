@@ -1,11 +1,13 @@
+import TripFareCheck,{outboundLegs} from './TripFareCheck';
 import { useId, useState, type FormEvent } from 'react';
 import { makeRouteLedger, parseMoney, type RouteChoice, type RouteLedger } from '@/shared/transport/routeBudget';
 
 const field = 'mt-1 w-full min-h-11 rounded-lg border bg-background px-3 text-base';
 const primary = 'min-h-11 rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50';
 
-export default function TripRouteBudget({ th, choice, initialBudget, initialOutbound, ledger, arrival,
+export default function TripRouteBudget({ people, th, choice, initialBudget, initialOutbound, ledger, arrival,
   onSave, onEdit, onContinue, pending, knownOutbound, cheaper, onChooseCheaper }: {
+  people:number;
   th: boolean;
   choice: RouteChoice;
   initialBudget: number | null;
@@ -48,6 +50,13 @@ export default function TripRouteBudget({ th, choice, initialBudget, initialOutb
       <h2 id={id} className="text-base font-semibold">{l('งบหลังเลือกเส้นทาง', 'Budget for the selected route')}</h2>
       <p className="text-muted-foreground">{choice.title}</p>
     </div>
+    {!ledger&&choice.journey&&<TripFareCheck th={th} people={people} items={outboundLegs(choice.journey.legs,th)}
+      pending={pending} onApply={amount=>{
+       setOutbound(String(amount));
+       const updated=makeRouteLedger(parseMoney(budget)??0,amount);
+       if(updated){setError('');onSave(updated)}
+       else setError(l('กรอกงบรวมแล้วกดบันทึก','Enter your trip budget and save.'));
+      }}/>}
     {!ledger && <form onSubmit={save} className="space-y-3">
       <p className="text-muted-foreground">{l(
         'กรอกค่าเดินทางขาไปรวมทุกคนและทุกช่วงตามที่เช็กมา ระบบจะยังไม่หักงบจนกว่าจะได้ยอดครบ',

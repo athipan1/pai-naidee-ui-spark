@@ -611,7 +611,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
          value=>setExpenses(previous=>({...previous,localTransport:value})):undefined}/>}
        {message.plan.publicRoadLimit?<PublicTripDays maxRoadMinutes={message.plan.publicRoadLimit} days={message.plan.days??[]} th={th}/>:message.plan.completeness?.status!=='saved'&&message.plan.days?.some(d=>d.stops?.some(Boolean))&&<TripTimeSchedule days={message.plan.days} th={th}/>}
        {message.id===lastPlanId&&hasPlan&&message.ride&&message.ride.choice===selectedRoute?.choice&&routeLedger&&previewLedger&&
-        <TripReturn estimated={routeLedger.estimated} th={th} choice={selectedRoute.choice} days={message.plan.days??[]} ledger={previewLedger} pending={pending}
+        <TripReturn people={details.people} estimated={routeLedger.estimated} th={th} choice={selectedRoute.choice} days={message.plan.days??[]} ledger={previewLedger} pending={pending}
          apply={value=>setExpenses(previous=>({...previous,returnTransport:value}))}/>}
        <h3 className="text-base font-semibold">{th?'แผนที่สถานที่แนะนำ':'Suggested places on the map'}</h3><TripTimelineMap key={message.id} th={th} days={message.plan.completeness?.requestedDays??message.plan.days?.length??1} stops={planStops(message.plan)} available={[]} verifiedRoad={message.plan.completeness?.status==='complete'}/><TripCatalogueReferences th={th} places={message.plan.catalogueEvidence}/>{profile&&<PreferencePlaceActions th={th}
        profile={profile} onToggle={togglePlace} places={[...new Map(planStops(message.plan).flatMap(({place})=>{
@@ -626,7 +626,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
     {transport.destination && <TripTransportCosts key={`${transport.destination}:${transport.origin}`} th={th}
       destinationId={transport.destination} suggestedOrigin={transport.origin}
       selectedRouteId={selectedRoute?.choice.id} onSelectRoute={selectRoute} onOriginChange={() => {setSelectedRoute(null);setExpenses(previous=>({...previous,returnTransport:undefined}));}} />}
-    {selectedRoute && <TripRouteBudget key={selectedRoute.choice.id+':'+details.people}
+    {selectedRoute && <TripRouteBudget people={details.people} key={selectedRoute.choice.id+':'+details.people}
       th={th} choice={selectedRoute.choice} ledger={selectedRoute.ledger}
       initialBudget={selectedRoute.initialBudget} initialOutbound={selectedRoute.initialOutbound}
       arrival={['khao-sok','donsak-seatran'].includes(selectedRoute.choice.destinationId)

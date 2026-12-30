@@ -1,3 +1,4 @@
+import TripFareCheck from "./TripFareCheck";
 import { useState } from "react";
 import { returnTrip } from "@/shared/transport/returnTrip";
 import { modeLabel } from "@/shared/transport/connection";
@@ -11,6 +12,7 @@ import type { ScheduleDay } from "@/shared/utils/itinerarySchedule";
 type Props = {
   choice: RouteChoice;
   days: ScheduleDay[];
+  people: number;
   th: boolean;
   estimated: boolean;
   pending: boolean;
@@ -20,6 +22,7 @@ type Props = {
 export default function TripReturn({
   choice,
   days,
+  people,
   th,
   estimated,
   pending,
@@ -148,6 +151,34 @@ export default function TripReturn({
             "Count travel home from the final visit. Exclude costs already counted. Enter 0 if fully included."
           )}
         </p>
+        {trip.legs.length > 0 && (
+          <TripFareCheck
+            returning
+            th={th}
+            people={people}
+            pending={pending}
+            items={[
+              ...(trip.station
+                ? []
+                : [
+                    {
+                      title: trip.name + " → " + trip.departure,
+                      source: trip.source ?? undefined,
+                      airportBus: trip.airport,
+                    },
+                  ]),
+              ...trip.legs.map((leg) => ({
+                title: leg.from + " → " + leg.to,
+                source: leg.source,
+              })),
+              { title: trip.home + l(" → บ้าน", " → Home") },
+            ]}
+            onApply={(amount) => {
+              setDraft("");
+              apply(String(amount));
+            }}
+          />
+        )}
         <fieldset disabled={pending} className="space-y-2">
           <label className="block">
             {l("ขากลับทั้งกลุ่ม (บาท)", "Group return fare (THB)")}
