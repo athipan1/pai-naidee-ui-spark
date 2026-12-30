@@ -1,3 +1,4 @@
+import TripReturn from './TripReturn';
 import TripConnection from './TripConnection';
 import publicStopNames from '../../../api/public-stop-names.json';
 import { PublicTripDays, type PublicTransfer } from './PublicTripDays';
@@ -253,6 +254,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
      bottom.current?.scrollIntoView({behavior:'auto',block:'end'});
      return;
    }
+   if(selectedRoute&&selectedRoute.choice.id!==choice.id)setExpenses(previous=>({...previous,returnTransport:undefined}));
    // Stop a pre-selection plan from rendering later with the old unallocated budget.
    const active=request.current;
    request.current=null;
@@ -607,7 +609,11 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
        {message.ride&&<TripConnection th={th} days={message.plan.days??[]} ride={message.ride} pending={pending}
         balance={previewLedger?.balance} local={expenses.localTransport} apply={message.id===lastPlanId&&hasPlan&&message.ride.choice===selectedRoute?.choice&&message.ride.ledger?.outbound===routeLedger?.outbound?
          value=>setExpenses(previous=>({...previous,localTransport:value})):undefined}/>}
-       {message.plan.publicRoadLimit?<PublicTripDays maxRoadMinutes={message.plan.publicRoadLimit} days={message.plan.days??[]} th={th}/>:message.plan.completeness?.status!=='saved'&&message.plan.days?.some(d=>d.stops?.some(Boolean))&&<TripTimeSchedule days={message.plan.days} th={th}/>}<h3 className="text-base font-semibold">{th?'แผนที่สถานที่แนะนำ':'Suggested places on the map'}</h3><TripTimelineMap key={message.id} th={th} days={message.plan.completeness?.requestedDays??message.plan.days?.length??1} stops={planStops(message.plan)} available={[]} verifiedRoad={message.plan.completeness?.status==='complete'}/><TripCatalogueReferences th={th} places={message.plan.catalogueEvidence}/>{profile&&<PreferencePlaceActions th={th}
+       {message.plan.publicRoadLimit?<PublicTripDays maxRoadMinutes={message.plan.publicRoadLimit} days={message.plan.days??[]} th={th}/>:message.plan.completeness?.status!=='saved'&&message.plan.days?.some(d=>d.stops?.some(Boolean))&&<TripTimeSchedule days={message.plan.days} th={th}/>}
+       {message.id===lastPlanId&&hasPlan&&message.ride&&message.ride.choice===selectedRoute?.choice&&routeLedger&&previewLedger&&
+        <TripReturn estimated={routeLedger.estimated} th={th} choice={selectedRoute.choice} days={message.plan.days??[]} ledger={previewLedger} pending={pending}
+         apply={value=>setExpenses(previous=>({...previous,returnTransport:value}))}/>}
+       <h3 className="text-base font-semibold">{th?'แผนที่สถานที่แนะนำ':'Suggested places on the map'}</h3><TripTimelineMap key={message.id} th={th} days={message.plan.completeness?.requestedDays??message.plan.days?.length??1} stops={planStops(message.plan)} available={[]} verifiedRoad={message.plan.completeness?.status==='complete'}/><TripCatalogueReferences th={th} places={message.plan.catalogueEvidence}/>{profile&&<PreferencePlaceActions th={th}
        profile={profile} onToggle={togglePlace} places={[...new Map(planStops(message.plan).flatMap(({place})=>{
         if(String(place.source)==='google_places')return [];
         const entry=profilePlace({id:place.id,name:place.nameLocal||place.name});
@@ -619,7 +625,7 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
     </div>
     {transport.destination && <TripTransportCosts key={`${transport.destination}:${transport.origin}`} th={th}
       destinationId={transport.destination} suggestedOrigin={transport.origin}
-      selectedRouteId={selectedRoute?.choice.id} onSelectRoute={selectRoute} onOriginChange={() => setSelectedRoute(null)} />}
+      selectedRouteId={selectedRoute?.choice.id} onSelectRoute={selectRoute} onOriginChange={() => {setSelectedRoute(null);setExpenses(previous=>({...previous,returnTransport:undefined}));}} />}
     {selectedRoute && <TripRouteBudget key={selectedRoute.choice.id+':'+details.people}
       th={th} choice={selectedRoute.choice} ledger={selectedRoute.ledger}
       initialBudget={selectedRoute.initialBudget} initialOutbound={selectedRoute.initialOutbound}
