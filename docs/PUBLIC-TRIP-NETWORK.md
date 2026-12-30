@@ -15,3 +15,17 @@ The API and the web app compile the same directional lines from `api/public-trip
 Search is within one province. It keeps requested stops in order, avoids repeats and allows up to three visits per day across one to five days. Among explored complete paths it prefers fewer changes, then fewer legs. It examines at most 4,096 states per request. When no full path fits, the fallback can preserve requested places on separate days with an unknown connection. Missing links never imply a through service.
 
 Public plans stay partial. A line match does not confirm a ticket, a same-vehicle ride, a fare, an accessible transfer, or a timed connection. Recheck the operator before travel.
+
+## Phase 3.5.5 coverage review · 2026-12-30
+
+The network now includes 20 directional lines and 26 adjacent links across 10 provinces. Each pair below has a separately declared return direction. Check the source URLs stored in the line records when reviewing service changes.
+
+| Line prefix | Travel endpoints | What to recheck |
+| --- | --- | --- |
+| doi-pui | Doi Suthep temple and Doi Pui Hmong Village | The TAT guide estimates 25 minutes each way. The guide is historical. Verify sharing, charter requirements and pickup with a driver. |
+| rong-khun | Chiang Rai Terminal 1 and White Temple junction | The Clock Tower is a walking connection. Verify the return pickup and bus destination. The 30-minute estimate excludes waiting and walking. |
+| korat-rail | Pak Chong and Nakhon Ratchasima railway stations | Verify both calls on the same train with SRT. |
+| sichang | Koh Loi Pier and Koh Sichang | Confirm the last boat, island pier and weather. |
+| trat-islands | Bang Bao on Koh Chang and Ao Salad on Koh Kood | Verify seasonal service, pier selection and accommodation transfers with Boonsiri. |
+
+Times used by the road filter are planning estimates. Public schedules, ticket inventory and prices are not synchronized with operators. Do not infer coverage between provinces from these local directions.

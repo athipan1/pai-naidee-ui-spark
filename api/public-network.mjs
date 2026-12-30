@@ -12,7 +12,7 @@ export function compileLines(input) {
     return stops.slice(1).map((end,i) => {
       const start = stops[i];
       const minutes = end.minutesFromPrevious;
-      if (!start.id || !end.id || (['bus','van'].includes(mode) && !(Number.isFinite(minutes) && minutes>0)))
+      if (!start.id || !end.id || (['bus','van','songthaew'].includes(mode) && !(Number.isFinite(minutes) && minutes>0)))
         throw Error('Missing stop or road time on '+id);
       return {
         line:id, province, mode, source, url, from:start.id, to:end.id,

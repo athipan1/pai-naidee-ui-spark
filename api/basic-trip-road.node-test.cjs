@@ -86,7 +86,7 @@ for (const edge of connections) {
  });
 }
 test('a province-only public plan chooses connected stops, respects day capacity and avoids loops',async()=>{
- const buses=connections.filter(l=>l.mode==='bus');
+ const buses=connections.filter(l=>l.line.startsWith('phuket-'));
  const input=[places[0],...buses.map(l=>fixture(l.from,l.province))];
  const plan=await rankRoadStops(input,{mode:'public',days:1});
  assert.deepEqual(plan.stops.map(s=>s.id),buses.slice(0,3).map(l=>l.from));
@@ -104,7 +104,7 @@ test('Bangkok aliases work together without accepting a place in the wrong provi
  assert.equal((await rankRoadStops([{...pho,province:'กระบี่'},arun],options)).transfers.length,0);
 });
 test('Patong to Rawai uses a full chain in either direction or leaves the transfer unknown',async()=>{
- const ids=connections.filter(l=>l.mode==='bus').slice(0,4).map(l=>l.from);
+ const ids=connections.filter(l=>l.line.startsWith('phuket-')).slice(0,4).map(l=>l.from);
  const rows=ids.map(id=>fixture(id,'ภูเก็ต'));
  const options={days:2,mode:'public',waypoints:[{name:'ป่าตอง'},{name:'ราไวย์'}]};
  const plan=await rankRoadStops(rows,options);
@@ -124,8 +124,8 @@ test('Patong to Rawai uses a full chain in either direction or leaves the transf
 const { compileLines, links } = require('./public-network.mjs');
 const { networkFor, orderedPath } = require('./public-path.cjs');
 test('line migration preserves directional stop count and source metadata',()=>{
- assert.equal(links.length,16);
- assert.equal(new Set(links.map(l=>l.line)).size,10);
+ assert.equal(links.length,26);
+ assert.equal(new Set(links.map(l=>l.line)).size,20);
  for(const edge of links)assert.ok(edge.th && edge.en && edge.source && edge.url.startsWith('https://'));
 });
 test('connects van to boat only through the municipal pier and on the correct day',async()=>{
@@ -140,7 +140,7 @@ test('connects van to boat only through the municipal pier and on the correct da
  assert.equal((await rankRoadStops(corridor,{...opts,days:1})).status,'unavailable');
 });
 test('routes through intermediates before a non-final waypoint in either direction',async()=>{
- const ids=connections.filter(l=>l.mode==='bus').slice(0,4).map(l=>l.from);
+ const ids=connections.filter(l=>l.line.startsWith('phuket-')).slice(0,4).map(l=>l.from);
  const rows=ids.map(id=>fixture(id,'ภูเก็ต'));
  for(const chain of [ids,[...ids].reverse()]){
   const plan=await rankRoadStops(rows,{mode:'public',days:2,waypoints:[chain[0],chain[2],chain[3]].map(id=>({id}))});
@@ -175,4 +175,31 @@ test('adding an ordered stop extends the route without editing other pairs',()=>
  assert.deepEqual(path.map(p=>p.edge.to),stops.slice(1).map(s=>s.id));
  assert.equal(path.length,4);
  assert.deepEqual(path.map(p=>p.day),[1,2,2,2]);
+});
+
+test('regional lines preserve the ten provinces and both supported directions',async()=>{
+ const provinces=['เชียงใหม่','เชียงราย','นครราชสีมา','ชลบุรี','ตราด'];
+ assert.equal(new Set(links.map(e=>e.province)).size,10);
+ for(const province of provinces){
+  const pair=links.filter(e=>e.province===province);
+  assert.equal(pair.length,2);
+  const [out,back]=pair;
+  assert.equal(out.from,back.to);
+  assert.equal(out.to,back.from);
+  const rows=pair.map(e=>fixture(e.from,province));
+  for(const e of pair){
+   const plan=await rankRoadStops(rows,{days:5,mode:'public',waypoints:[{name:names[e.from].at(-1)}]});
+   assert.deepEqual(plan.stops.map(p=>p.id),[e.from,e.to]);
+   assert.equal(plan.transfers[0].line,e.line);
+   assert.equal(plan.status,'partial');
+   assert.equal(plan.routingCalls,0);
+   const wrong=rows.map(p=>p.id===e.to?{...p,province:'other'}:p);
+   const blocked=await rankRoadStops(wrong,{days:2,mode:'public',waypoints:[{id:e.from}]});
+   assert.equal(blocked.transfers.length,0);
+   if(e.mode==='bus'||e.mode==='songthaew'){
+    const short=await rankRoadStops(rows,{days:2,mode:'public',waypoints:[{id:e.from}],maxRoadMinutes:15});
+    assert.equal(short.transfers.length,0);
+   }
+  }
+ }
 });
