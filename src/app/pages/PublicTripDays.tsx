@@ -23,8 +23,8 @@ export function PublicTripDays({days, th, maxRoadMinutes}: {maxRoadMinutes: numb
   return <section aria-label={th?'การเดินทางรายวัน':'Daily transfers'} className="space-y-3 rounded-2xl border bg-card p-4 whitespace-normal">
     <h3 className="font-semibold">{th?'การเดินทางรายวัน':'Daily transfers'}</h3>
     <p className="text-sm text-muted-foreground">{th
-      ? 'เส้นทางแนะนำเท่านั้น ยังไม่ได้ยืนยันรอบ ที่นั่ง หรือราคา ค่าเดินทางต่อยังไม่หักจากงบ'
-      : 'Suggestions only. Confirm departures, seats and fares. These transfers have not been deducted from your budget.'}</p>
+      ? 'เส้นทางแนะนำเท่านั้น ยังไม่ได้ยืนยันรอบ ที่นั่ง หรือราคา ค่าเดินทางต่อจะหักเมื่อกรอกยอดในงบทริป'
+      : 'Suggestions only. Confirm departures, seats and fares. Transfers count only when entered in the trip budget.'}</p>
     {days.map((day,i) => <div key={day.day} className="space-y-2 border-t pt-3">
       <h4 className="font-semibold">{th?'วันที่':'Day'} {day.day}</h4>
       {!day.stops?.some(Boolean) && <p className="text-sm">{th?'ยังไม่มีจุดเที่ยวที่ยืนยันการเดินทางต่อได้':'No onward destination with supporting transport information yet.'}</p>}
