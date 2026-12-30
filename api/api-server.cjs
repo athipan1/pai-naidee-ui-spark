@@ -7,7 +7,7 @@ const multer = require('multer');
 const path = require('path');
 const { createFuelReferenceHandler } = require('./eppo-fuel-reference.cjs');
 const {
-  buildCorsOptions,
+  vercelCorsOptions,
   createRateLimiter,
   createRoleGuard,
   isUuid,
@@ -23,7 +23,7 @@ app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
 // --- Middleware ---
-app.use(cors(buildCorsOptions()));
+app.use(cors((req, done) => done(null, vercelCorsOptions(req))));
 app.use(express.json({ limit: '256kb' }));
 app.use('/api', createRateLimiter({ windowMs: 60_000, max: 120 }));
 app.get('/api/travel/fuel-reference', createFuelReferenceHandler());

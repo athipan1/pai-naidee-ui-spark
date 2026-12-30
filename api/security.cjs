@@ -15,6 +15,17 @@ function parseAllowedOrigins(value = '') {
   return new Set([...DEFAULT_ORIGINS, ...configured]);
 }
 
+// Only the public fare endpoint needs same-origin POSTs from this Vercel preview.
+function vercelCorsOptions(req, env = process.env) {
+  const defaults = buildCorsOptions(env);
+  if (env.VERCEL_ENV !== 'preview' || req.path !== '/api/travel/fare-check' ||
+      req.method !== 'POST') return defaults;
+  const host = req.headers.host;
+  if (!host || ![env.VERCEL_BRANCH_URL, env.VERCEL_URL].includes(host) ||
+      req.headers.origin !== 'https://' + host) return defaults;
+  return { ...defaults, origin: req.headers.origin, methods: ['POST'] };
+}
+
 function buildCorsOptions(env = process.env) {
   const allowedOrigins = parseAllowedOrigins(env.CORS_ALLOWED_ORIGINS);
 
@@ -221,6 +232,7 @@ function isUuid(value) {
 }
 
 module.exports = {
+  vercelCorsOptions,
   buildCorsOptions,
   createRateLimiter,
   createRailwayApiRateLimiter,

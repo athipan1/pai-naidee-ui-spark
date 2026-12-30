@@ -955,5 +955,57 @@ test('public fallback shows the van and boat without charging or inventing a tim
   await back.getByRole('button',{name:'ล้างค่าขากลับ'}).click();
   await expect(back).toContainText('ยังไม่หักจากงบ');
   await expect(page.getByRole('region',{name:'งบทริปตามรายการ'})).toContainText('ยอดที่ทราบแล้ว: 1,900 บาท');
+  await back.getByText('เทียบราคาขากลับ',{exact:true}).click();
+  const travelDate=new Date(Date.now()+3*86400000).toISOString().slice(0,10);
+  await back.getByLabel(/วันเดินทาง/).fill(travelDate);
+  await back.getByRole('button',{name:'ดูราคา',exact:true}).click();
+  const faresBack=back.getByLabel('ราคา A',{exact:true});
+  await expect(faresBack).toHaveCount(5);
+  for(const [i,amount] of ['0','800','100','300','0'].entries())await faresBack.nth(i).fill(amount);
+  const applyReturn=back.getByRole('button',{name:'ใช้ยอดนี้แทนยอดเดิม'});
+  await applyReturn.click();
+  await applyReturn.click();
+  await expect(back).toContainText('รวมเดินทางทุกช่วง · 3,100 บาท');
+  await expect(back).toContainText('คงเหลือก่อนรายการที่ยังไม่ทราบ · 1,900 บาท');
   expect(calls).toEqual([2]);
+});
+
+test('dated comparison checks the exact Seatran leg and replaces the outbound group expense once',async({page})=>{
+  const now=Date.parse('2026-12-30T14:00:00+07:00');
+  await page.clock.setFixedTime(new Date(now));
+  const requests:unknown[]=[];
+  await page.route('**/api/travel/fare-check',route=>{
+    const body=route.request().postDataJSON();
+    requests.push(body);
+    return route.fulfill({json:{...body,status:'quoted',seller:'12Go',totalSatang:55000,currency:'THB',
+      checkedAt:new Date(now).toISOString(),expiresAt:new Date(now+300000).toISOString()}});
+  });
+  await page.goto('/trip-planner');
+  await page.getByRole('textbox',{name:'ข้อความถึง PaiNaiDee AI'}).fill('ตอนนี้อยู่ระยอง อยากไปเที่ยวท่าเรือดอนสัก สุราษฎร์ธานี 2 คน งบ 5000 บาท');
+  await page.getByRole('button',{name:'ส่งข้อความ'}).click();
+  const section=page.getByRole('region',{name:'เดินทางไปท่าเรือซีทราน ดอนสักยังไง?'});
+  await section.getByRole('button',{name:'รถสาธารณะ'}).click();
+  await section.getByRole('article',{name:'รถทัวร์ + รถต่อ'}).getByRole('button',{name:'เลือกเส้นทางนี้',exact:true}).click();
+  const card=page.getByRole('region',{name:'งบหลังเลือกเส้นทาง'});
+  await card.getByText('เทียบราคาขาไป',{exact:true}).click();
+  await card.getByLabel(/วันเดินทาง/).fill('2026-12-31');
+  await card.getByRole('button',{name:'ดูราคา',exact:true}).click();
+  await expect(card).toContainText('Bangkok Bus Lines');
+  expect(requests).toHaveLength(0);
+  await card.getByLabel('วันออกเดินทางช่วงนี้').last().fill('2027-01-01');
+  await expect(card).toContainText('12Go รวมทั้งกลุ่ม');
+  expect(requests).toEqual([{routeId:'surat-town-seatran',date:'2027-01-01',travelers:2}]);
+  const apply=card.getByRole('button',{name:'ใช้ยอดนี้แทนยอดเดิม'});
+  await expect(apply).toBeDisabled();
+  await card.getByLabel('หน่วยราคา').nth(1).selectOption('person');
+  const a=card.getByLabel('ราคา A',{exact:true});
+  await a.nth(0).fill('400');
+  await a.nth(1).fill('725');
+  await card.getByLabel('ราคา B (ถ้ามี)').nth(1).fill('621');
+  await a.nth(2).fill('100');
+  await expect(card).toContainText('ประหยัด 208 บาท');
+  await expect(card).toContainText('ยอดที่เลือกทั้งกลุ่ม · 2,292 บาท');
+  expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await apply.click();
+  await expect(card).toContainText('งบคงเหลือ: 2,708 บาท');
 });

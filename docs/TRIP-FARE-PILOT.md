@@ -7,12 +7,29 @@ the existing BusX through-ticket to Khao Sok unchanged.
 
 ## Default behavior
 
-The public card shows only the ordinary seller link. No in-app date or party
-controls are mounted and no supplier fare request is made. Users confirm the
-travel date, passengers, actual stops and final price on the seller website.
-The app does not book tickets or request passenger identity or payment. The
-reserved dated-check handler is disabled by default and remains available for
-sandbox testing. A checked quote must never silently change the trip budget.
+Phase 3.5.8 keeps the route card and its ordinary seller link unchanged.
+Opening a route does not contact a fare supplier. After selection, the outbound
+budget editor and the return card can compare two user-checked prices per leg.
+Each row uses either a group total or a per-person amount for both entries.
+The lower price wins per leg. Confirm that tickets can be combined, include fees
+and cover the correct service. Use zero only for an included or free leg.
+Changing a date clears the affected prices. The Thai travel dates must be in
+order and within 180 days. An explicit action replaces the corresponding expense.
+The applied total is a planning amount, never a reservation.
+
+The comparison calls the same-origin fare-check handler only for the exact town
+bus to Seatran (1–8 passengers). For a connecting bus, enter its own departure
+date. The handler returns unavailable until an authorized provider is supplied.
+Tests use synthetic responses. No private credentials, booking or payment data
+are collected. The UI uses the ordinary seller links only.
+
+Published examples are informational. See src/shared/transport/fareComparison.ts
+for the review cutoff and route checks. They never fill a verified fare.
+Review the [ThaiRoute coach listings](https://booking.thairoute.com/bus/bangkok/surat-thani/6119),
+[BH Rayong](https://booking.bh-rayong.com/bus/rayong-bus-terminal-2/suvarnabhumi-airport-bus-stop-bh-rayong-gate-5/35953),
+[BusX through ticket](https://booking.busx.com/bus/bangkok-bus-terminal-southern-sai-tai-mai/khao-sok-national-park-bus-stop-pavilion-at-the-entrance/718429)
+and [Phuket Smart Bus](https://www.phuketsmartbus.com/timetable/) before refreshing them.
+Do not extend an old example by changing its timestamp alone.
 
 ## Activate only after verified permission
 
@@ -24,8 +41,7 @@ of chat, Git and frontend builds. Reconcile the provider's pickup/drop-off
 IDs and service type against the pilot route; confirm that a date-specific
 result includes mandatory fees and is a total for the whole party in THB.
 
-After verifying permission and testing sandbox data, mount the reserved
-fare form for the exact approved route only. Wire the approved adapter by passing it to
+After verifying permission and testing sandbox data, use the existing form for the exact approved route only. Wire the approved adapter by passing it to
 `registerTripFareRoute(app, { rateLimit, approved })`. No real supplier adapter
 is installed by this PR. The test adapter contract returns `from`, `to`,
 `mode`, `date`, `travelers`, `totalSatang`, `currency`,
