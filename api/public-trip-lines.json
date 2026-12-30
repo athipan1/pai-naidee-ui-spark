@@ -274,5 +274,249 @@
         "noteEn": "Confirm direction and pier calls. Get off at Wat Arun Pier."
       }
     ]
+  },
+  {
+    "id": "doi-pui-out",
+    "province": "เชียงใหม่",
+    "mode": "songthaew",
+    "source": "ททท. · TAT",
+    "url": "https://api.tat.or.th/upload/live/multimedia/9220/%E0%B9%80%E0%B8%AA%E0%B9%89%E0%B8%99%E0%B8%97%E0%B8%B2%E0%B8%87%E0%B8%97%E0%B9%88%E0%B8%AD%E0%B8%87%E0%B9%80%E0%B8%97%E0%B8%B5%E0%B9%88%E0%B8%A2%E0%B8%A7%E0%B8%94%E0%B9%89%E0%B8%A7%E0%B8%99%E0%B8%A3%E0%B8%B0%E0%B8%9A%E0%B8%9A%E0%B8%82%E0%B8%99%E0%B8%AA%E0%B9%88%E0%B8%87%E0%B8%AA%E0%B8%B2%E0%B8%98%E0%B8%B2%E0%B8%A3%E0%B8%93%E0%B8%B0_%E0%B9%80%E0%B8%8A%E0%B8%B5%E0%B8%A2%E0%B8%87%E0%B9%83%E0%B8%AB%E0%B8%A1%E0%B9%88.pdf#page=93",
+    "day": "flex",
+    "titleTh": "รถแดง",
+    "titleEn": "Red songthaew",
+    "noteTh": "ถามคิวรถแดงหน้าวัดว่ามีรถร่วมหรือต้องเหมา ตกลงราคากับเวลารับกลับก่อนขึ้นรถ",
+    "noteEn": "Check shared or charter service outside the temple. Agree on the fare and return pickup before boarding.",
+    "stops": [
+      {
+        "id": "curated-wat-phra-that-doi-suthep",
+        "th": "หน้าวัดพระธาตุดอยสุเทพ",
+        "en": "Doi Suthep temple"
+      },
+      {
+        "id": "cms:37e474ba-a824-45da-8dc8-8184aa639263",
+        "th": "บ้านม้งดอยปุย",
+        "en": "Doi Pui Hmong Village",
+        "minutesFromPrevious": 25
+      }
+    ]
+  },
+  {
+    "id": "doi-pui-back",
+    "province": "เชียงใหม่",
+    "mode": "songthaew",
+    "source": "ททท. · TAT",
+    "url": "https://api.tat.or.th/upload/live/multimedia/9220/%E0%B9%80%E0%B8%AA%E0%B9%89%E0%B8%99%E0%B8%97%E0%B8%B2%E0%B8%87%E0%B8%97%E0%B9%88%E0%B8%AD%E0%B8%87%E0%B9%80%E0%B8%97%E0%B8%B5%E0%B9%88%E0%B8%A2%E0%B8%A7%E0%B8%94%E0%B9%89%E0%B8%A7%E0%B8%99%E0%B8%A3%E0%B8%B0%E0%B8%9A%E0%B8%9A%E0%B8%82%E0%B8%99%E0%B8%AA%E0%B9%88%E0%B8%87%E0%B8%AA%E0%B8%B2%E0%B8%98%E0%B8%B2%E0%B8%A3%E0%B8%93%E0%B8%B0_%E0%B9%80%E0%B8%8A%E0%B8%B5%E0%B8%A2%E0%B8%87%E0%B9%83%E0%B8%AB%E0%B8%A1%E0%B9%88.pdf#page=93",
+    "day": "flex",
+    "titleTh": "รถแดง",
+    "titleEn": "Red songthaew",
+    "noteTh": "นัดจุดรับที่หมู่บ้านกับคนขับล่วงหน้า ยืนยันว่ากลับมาส่งที่วัดดอยสุเทพ",
+    "noteEn": "Arrange pickup in the village in advance and confirm the drop-off at Doi Suthep temple.",
+    "stops": [
+      {
+        "id": "cms:37e474ba-a824-45da-8dc8-8184aa639263",
+        "th": "บ้านม้งดอยปุย",
+        "en": "Doi Pui Hmong Village"
+      },
+      {
+        "id": "curated-wat-phra-that-doi-suthep",
+        "th": "หน้าวัดพระธาตุดอยสุเทพ",
+        "en": "Doi Suthep temple",
+        "minutesFromPrevious": 25
+      }
+    ]
+  },
+  {
+    "id": "rong-khun-out",
+    "province": "เชียงราย",
+    "mode": "bus",
+    "source": "Thai Expat News",
+    "url": "https://thaiexpatnews.com/travel/white-temple-chiang-rai/",
+    "day": "flex",
+    "titleTh": "รถโดยสารท้องถิ่น",
+    "titleEn": "Local bus",
+    "noteTh": "เดินจากหอนาฬิกาไป บขส. แห่งที่ 1 ใกล้ไนท์บาซาร์ ถามรถไปแม่ขะจานที่จอดทางเข้าวัด แล้วเดินต่อเข้าวัด",
+    "noteEn": "Walk from the Clock Tower to Terminal 1 near the Night Bazaar. Confirm the Mae Kachan bus stops at the turnoff and walk to the temple.",
+    "stops": [
+      {
+        "id": "cms:337ef962-4c27-43e5-8f57-ef52bb976fb9",
+        "th": "บขส. เชียงราย แห่งที่ 1",
+        "en": "Chiang Rai Terminal 1"
+      },
+      {
+        "id": "curated-wat-rong-khun",
+        "th": "ทางเข้าวัดร่องขุ่น",
+        "en": "White Temple junction",
+        "minutesFromPrevious": 30
+      }
+    ]
+  },
+  {
+    "id": "rong-khun-back",
+    "province": "เชียงราย",
+    "mode": "bus",
+    "source": "Thai Expat News",
+    "url": "https://thaiexpatnews.com/travel/white-temple-chiang-rai/",
+    "day": "flex",
+    "titleTh": "รถโดยสารท้องถิ่น",
+    "titleEn": "Local bus",
+    "noteTh": "ถามจุดรอรถเข้าเมืองใกล้ทางแยกวัดร่องขุ่น ยืนยันว่ารถไป บขส. แห่งที่ 1 แล้วเดินต่อไปหอนาฬิกา",
+    "noteEn": "Check the city-bound pickup near the temple junction. Confirm Terminal 1 with the driver, then walk to the Clock Tower.",
+    "stops": [
+      {
+        "id": "curated-wat-rong-khun",
+        "th": "ทางเข้าวัดร่องขุ่น",
+        "en": "White Temple junction"
+      },
+      {
+        "id": "cms:337ef962-4c27-43e5-8f57-ef52bb976fb9",
+        "th": "บขส. เชียงราย แห่งที่ 1",
+        "en": "Chiang Rai Terminal 1",
+        "minutesFromPrevious": 30
+      }
+    ]
+  },
+  {
+    "id": "korat-rail-out",
+    "province": "นครราชสีมา",
+    "mode": "train",
+    "source": "Thailand Trains",
+    "url": "https://www.thailandtrains.com/north-eastern-line-timetable/",
+    "day": "flex",
+    "titleTh": "รถไฟ",
+    "titleEn": "Train",
+    "noteTh": "ตรวจขบวนที่จอดทั้งปากช่องและนครราชสีมากับ รฟท. ก่อนซื้อตั๋ว เลือกสถานีนครราชสีมาให้ตรงกับแผน",
+    "noteEn": "Check SRT for trains calling at both stations. Select Nakhon Ratchasima station when booking.",
+    "stops": [
+      {
+        "id": "cms:aef16050-bc28-4c18-a4a9-f9113763a30c",
+        "th": "สถานีปากช่อง",
+        "en": "Pak Chong"
+      },
+      {
+        "id": "cms:c9b647ee-ff95-4d1a-ad81-da12c857001a",
+        "th": "สถานีนครราชสีมา",
+        "en": "Nakhon Ratchasima"
+      }
+    ]
+  },
+  {
+    "id": "korat-rail-back",
+    "province": "นครราชสีมา",
+    "mode": "train",
+    "source": "Thailand Trains",
+    "url": "https://www.thailandtrains.com/north-eastern-line-timetable/",
+    "day": "flex",
+    "titleTh": "รถไฟ",
+    "titleEn": "Train",
+    "noteTh": "ตรวจขบวนฝั่งกรุงเทพฯ ที่จอดปากช่อง ยืนยันวันเดินทางและชานชาลากับ รฟท.",
+    "noteEn": "Check that the Bangkok-bound train calls at Pak Chong. Confirm the date and platform with SRT.",
+    "stops": [
+      {
+        "id": "cms:c9b647ee-ff95-4d1a-ad81-da12c857001a",
+        "th": "สถานีนครราชสีมา",
+        "en": "Nakhon Ratchasima"
+      },
+      {
+        "id": "cms:aef16050-bc28-4c18-a4a9-f9113763a30c",
+        "th": "สถานีปากช่อง",
+        "en": "Pak Chong"
+      }
+    ]
+  },
+  {
+    "id": "sichang-out",
+    "province": "ชลบุรี",
+    "mode": "boat",
+    "source": "Somewhere Koh Sichang",
+    "url": "https://www.somewherehotel.com/th/location/",
+    "day": "flex",
+    "titleTh": "เรือโดยสาร",
+    "titleEn": "Passenger ferry",
+    "noteTh": "ขึ้นเรือโดยสารที่ท่าเรือเกาะลอย ตรวจรอบขากลับและสภาพอากาศก่อนออกจากศรีราชา",
+    "noteEn": "Board at Koh Loi Pier. Check weather and return departures before leaving Si Racha.",
+    "stops": [
+      {
+        "id": "tat-201005182246293252",
+        "th": "ท่าเรือเกาะลอย ศรีราชา",
+        "en": "Koh Loi Pier, Si Racha"
+      },
+      {
+        "id": "tat-201005182246293275",
+        "th": "เกาะสีชัง",
+        "en": "Koh Sichang"
+      }
+    ]
+  },
+  {
+    "id": "sichang-back",
+    "province": "ชลบุรี",
+    "mode": "boat",
+    "source": "Somewhere Koh Sichang",
+    "url": "https://www.somewherehotel.com/th/location/",
+    "day": "flex",
+    "titleTh": "เรือโดยสาร",
+    "titleEn": "Passenger ferry",
+    "noteTh": "ตรวจท่าขึ้นเรือที่เกาะสีชังและเที่ยวสุดท้ายไปเกาะลอยศรีราชากับเจ้าหน้าที่ท่าเรือ",
+    "noteEn": "Confirm the departure pier on Koh Sichang and the last service to Koh Loi in Si Racha.",
+    "stops": [
+      {
+        "id": "tat-201005182246293275",
+        "th": "เกาะสีชัง",
+        "en": "Koh Sichang"
+      },
+      {
+        "id": "tat-201005182246293252",
+        "th": "ท่าเรือเกาะลอย ศรีราชา",
+        "en": "Koh Loi Pier, Si Racha"
+      }
+    ]
+  },
+  {
+    "id": "trat-islands-out",
+    "province": "ตราด",
+    "mode": "boat",
+    "source": "Koh Chang Ferry",
+    "url": "https://kohchangferry.org/to-koh-kood.html",
+    "day": "flex",
+    "titleTh": "เรือระหว่างเกาะ",
+    "titleEn": "Island ferry",
+    "noteTh": "ตรวจเที่ยวบุญศิริจากบางเบ้าไปอ่าวสลัดตามฤดูกาลและสภาพทะเล ยืนยันจุดรับจากที่พักก่อนจอง",
+    "noteEn": "Confirm seasonal Boonsiri sailings from Bang Bao to Ao Salad. Check sea conditions and hotel pickup before booking.",
+    "stops": [
+      {
+        "id": "curated-ko-chang",
+        "th": "บางเบ้า เกาะช้าง",
+        "en": "Bang Bao, Koh Chang"
+      },
+      {
+        "id": "curated-ko-kut",
+        "th": "อ่าวสลัด เกาะกูด",
+        "en": "Ao Salad, Koh Kood"
+      }
+    ]
+  },
+  {
+    "id": "trat-islands-back",
+    "province": "ตราด",
+    "mode": "boat",
+    "source": "Koh Chang Ferry",
+    "url": "https://kohchangferry.org/to-koh-kood.html",
+    "day": "flex",
+    "titleTh": "เรือระหว่างเกาะ",
+    "titleEn": "Island ferry",
+    "noteTh": "ตรวจเที่ยวบุญศิริจากอ่าวสลัดกลับบางเบ้าตามฤดูกาล ยืนยันท่าเรือและการเดินทางต่อไปที่พัก",
+    "noteEn": "Check seasonal Boonsiri service from Ao Salad to Bang Bao. Confirm both piers and onward transport to your accommodation.",
+    "stops": [
+      {
+        "id": "curated-ko-kut",
+        "th": "อ่าวสลัด เกาะกูด",
+        "en": "Ao Salad, Koh Kood"
+      },
+      {
+        "id": "curated-ko-chang",
+        "th": "บางเบ้า เกาะช้าง",
+        "en": "Bang Bao, Koh Chang"
+      }
+    ]
   }
 ]

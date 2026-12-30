@@ -51,5 +51,60 @@
   "cms:27e636ef-1102-40fb-ab37-9c1358936e57": [
     "พระบรมมหาราชวัง",
     "The Grand Palace"
+  ],
+  "curated-wat-phra-that-doi-suthep": [
+    "วัดพระธาตุดอยสุเทพราชวรวิหาร",
+    "Wat Phra That Doi Suthep",
+    "วัดพระธาตุดอยสุเทพ",
+    "ดอยสุเทพ",
+    "Doi Suthep"
+  ],
+  "cms:37e474ba-a824-45da-8dc8-8184aa639263": [
+    "หมู่บ้านม้งดอยปุย",
+    "Doi Pui Hmong Village",
+    "บ้านม้งดอยปุย"
+  ],
+  "cms:337ef962-4c27-43e5-8f57-ef52bb976fb9": [
+    "หอนาฬิกา เชียงราย",
+    "Chiang Rai Clock Tower",
+    "หอนาฬิกาเชียงราย"
+  ],
+  "curated-wat-rong-khun": [
+    "วัดร่องขุ่น",
+    "Wat Rong Khun",
+    "White Temple"
+  ],
+  "cms:aef16050-bc28-4c18-a4a9-f9113763a30c": [
+    "สถานีรถไฟปากช่อง",
+    "Pak Chong Railway Station",
+    "สถานีปากช่อง"
+  ],
+  "cms:c9b647ee-ff95-4d1a-ad81-da12c857001a": [
+    "สถานีรถไฟนครราชสีมา",
+    "Nakhon Ratchasima Railway Station",
+    "สถานีรถไฟโคราช",
+    "สถานีนครราชสีมา"
+  ],
+  "tat-201005182246293252": [
+    "เกาะลอยศรีราชา",
+    "เกาะลอย",
+    "Koh Loi"
+  ],
+  "tat-201005182246293275": [
+    "เกาะสีชัง",
+    "Koh Sichang",
+    "Ko Si Chang",
+    "Koh Si Chang"
+  ],
+  "curated-ko-chang": [
+    "เกาะช้าง",
+    "Ko Chang",
+    "Koh Chang"
+  ],
+  "curated-ko-kut": [
+    "เกาะกูด",
+    "Ko Kut",
+    "Koh Kood",
+    "Koh Kut"
   ]
 }
