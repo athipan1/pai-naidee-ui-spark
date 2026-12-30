@@ -1,10 +1,11 @@
+import { modeLabel } from '@/shared/transport/connection';
 import { ExternalLink } from 'lucide-react';
 import type { RouteChoice } from '@/shared/transport/routeBudget';
 import { useId, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { estimateFuelCost, fetchFuelReference } from '@/shared/utils/fuelReference';
 
-import { activeFare, findOrigin, journeyFare, planJourneys, type Label, type Mode } from '@/shared/transport/hubGraph';
+import { activeFare, findOrigin, journeyFare, planJourneys } from '@/shared/transport/hubGraph';
 import { transportGraph } from '@/shared/transport/hubSeed';
 import { nationwideProvinces } from '@/shared/transport/nationwide';
 
@@ -12,14 +13,7 @@ const RAYONG_TO_KHAO_SOK_CAR_KM = 880;
 const DEFAULT_KM_PER_LITRE = { car: 14, motorcycle: 35 } as const;
 const choice = 'min-h-11 rounded-xl border px-3 py-2 aria-pressed:bg-teal-700 aria-pressed:text-white';
 const input = 'mt-1 min-h-11 w-full rounded-xl border bg-background px-3 text-base';
-const modeLabel: Record<Mode, Label> = {
-  bus: { th: 'รถบัส', en: 'Bus' },
-  van: { th: 'รถตู้/มินิบัส', en: 'Van / minibus' },
-  flight: { th: 'เครื่องบิน', en: 'Flight' },
-  transfer: { th: 'ต่อรถเอง', en: 'Arrange a transfer' },
-  train: { th: 'รถไฟ', en: 'Train' },
-  ferry: { th: 'เรือ', en: 'Ferry' },
-};
+
 
 export default function TripTransportCosts({ th, destinationId, suggestedOrigin = '', selectedRouteId, onSelectRoute, onOriginChange, defaultTransit=false, fixedOrigin=false }: {
   th: boolean; destinationId: string; suggestedOrigin?: string;
@@ -70,7 +64,7 @@ export default function TripTransportCosts({ th, destinationId, suggestedOrigin 
       journey.kind === 'coach-ticket' && journey.legs.length === 1 &&
       journey.legs[0].from === 'saiTai' && journey.legs[0].to === 'khaoSokPavilion' &&
       journey.legs[0].source?.name === 'BusX' ? journey.legs[0].source : undefined;
-    return {sellerFare,id:`${destinationId}:${originId}:${journey.kind}`,title:routeTitle,destinationId,
+    return {journey,sellerFare,id:`${destinationId}:${originId}:${journey.kind}`,title:routeTitle,destinationId,
      estimatePerPerson:sellerFare ? null : journeyFare(journey,now),knownPerPerson,missingFareCount:prices.filter(p=>p.amount===null).length,
      fareSources:Array.from(new Map(sources.map(src=>[src.url,src])).values())};
   }):[];

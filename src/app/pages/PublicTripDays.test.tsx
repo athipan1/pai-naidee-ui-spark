@@ -21,7 +21,7 @@ describe('public transfer advice', () => {
     const html = renderToStaticMarkup(<PublicTripDays days={days} th={false} maxRoadMinutes={90}/>);
     expect(html).toContain(van.url);
     expect(html).toContain(boat.en);
-    expect(html).toContain('not been deducted');
+    expect(html).toContain('count only when entered');
     expect(html).toContain('No onward destination');
   });
 });

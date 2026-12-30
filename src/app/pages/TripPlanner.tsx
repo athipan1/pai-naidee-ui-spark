@@ -1,3 +1,4 @@
+import TripConnection from './TripConnection';
 import publicStopNames from '../../../api/public-stop-names.json';
 import { PublicTripDays, type PublicTransfer } from './PublicTripDays';
 import { TripRevisionDialog } from './TripRevisionDialog';
@@ -55,7 +56,7 @@ type BasicTripPlanResponse = {
   legs?: Array<{ day: number; from: string; to: string } & NonNullable<ScheduleLeg['road']>>;
 };
 type RequestedStop = { name: string; included: boolean };
-type Message = { id: number; role: 'user' | 'assistant'; text: string; plan?: TripPlanResponse; stop?: RequestedStop };
+type Message = { id: number; role: 'user' | 'assistant'; text: string; plan?: TripPlanResponse; stop?: RequestedStop; ride?:SelectedRoute };
 const API='https://painaidee-api-production.up.railway.app';
 const money=(n:number)=>'฿'+n.toLocaleString('th-TH');
 const provinceKey=(value?:string)=>value==='กรุงเทพฯ'?'กรุงเทพมหานคร':value;
@@ -210,8 +211,8 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
    // Scrolling is optional; browser failures must not crash the chat.
   }
  },[messages,pending,selectedRoute,review]);
- const add=(role:Message['role'],text:string,plan?:TripPlanResponse,stop?:RequestedStop)=>
-  setMessages(m=>[...m,{id:Date.now()+Math.random(),role,text,plan,stop}]);
+ const add=(role:Message['role'],text:string,plan?:TripPlanResponse,stop?:RequestedStop,ride?:SelectedRoute)=>
+  setMessages(m=>[...m,{id:Date.now()+Math.random(),role,text,plan,stop,ride}]);
  const transport=transportFromTrip(trip);
  const setupTrip:TripSetupFields={
   destinations:trip.destinations.length?trip.destinations:referenceProvince&&provinces.includes(referenceProvince)?[referenceProvince]:[],
@@ -461,7 +462,8 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
        included:Boolean(result?.days?.some(day=>day.stops?.some(place=>place?.id===referenceDetail.id)))}
     : undefined;
    add('assistant',`${multi}\n${complete?(th?'จัดแผนครบตามจำนวนวันที่ขอ':'All requested days planned'):(th?'แผนบางส่วน: ยังมีวันที่หรือเส้นทางที่ตรวจสอบไม่ครบ':'Partial plan: some days or roads remain unverified')}\n${requested} · ${parsed.days} ${th?'วัน':'days'} · ${money(available)} ${beforeAdmission.fixed===0?(th?'งบที่ระบุ':'requested budget'):
-    balance!==undefined&&beforeAdmission.fixed===travel?.outbound?(th?'งบหลังหักค่าเดินทางขาไป':'budget after outbound travel'):(th?'งบหลังหักรายการที่ทราบ':'budget after known costs')}`,result,stop);
+    balance!==undefined&&beforeAdmission.fixed===travel?.outbound?(th?'งบหลังหักค่าเดินทางขาไป':'budget after outbound travel'):(th?'งบหลังหักรายการที่ทราบ':'budget after known costs')}`,result,stop,ride&&travel&&parsed.transport==='public'&&next.destinations.length===1&&
+    provinceKey(transportGraph.destinations[ride.choice.destinationId]?.province)===provinceKey(next.destinations[0])?{...ride,ledger:travel}:undefined);
   }catch(error){
    if(request.current!==controller)return;
    setMascotStatus('error');
@@ -601,7 +603,11 @@ export default function TripPlanner({currentLanguage,onMascotStatus}:Props){
         {message.id===lastPlanId&&<Button variant="outline" type="button" className="min-h-[44px] rounded-xl text-primary" disabled={pending} onClick={editTrip}>
          {th?'ปรับเงื่อนไขทริป':'Adjust trip details'}
         </Button>}
-       </div>{message.plan.publicRoadLimit?<PublicTripDays maxRoadMinutes={message.plan.publicRoadLimit} days={message.plan.days??[]} th={th}/>:message.plan.completeness?.status!=='saved'&&message.plan.days?.some(d=>d.stops?.some(Boolean))&&<TripTimeSchedule days={message.plan.days} th={th}/>}<h3 className="text-base font-semibold">{th?'แผนที่สถานที่แนะนำ':'Suggested places on the map'}</h3><TripTimelineMap key={message.id} th={th} days={message.plan.completeness?.requestedDays??message.plan.days?.length??1} stops={planStops(message.plan)} available={[]} verifiedRoad={message.plan.completeness?.status==='complete'}/><TripCatalogueReferences th={th} places={message.plan.catalogueEvidence}/>{profile&&<PreferencePlaceActions th={th}
+       </div>
+       {message.ride&&<TripConnection th={th} days={message.plan.days??[]} ride={message.ride} pending={pending}
+        balance={previewLedger?.balance} local={expenses.localTransport} apply={message.id===lastPlanId&&hasPlan&&message.ride.choice===selectedRoute?.choice&&message.ride.ledger?.outbound===routeLedger?.outbound?
+         value=>setExpenses(previous=>({...previous,localTransport:value})):undefined}/>}
+       {message.plan.publicRoadLimit?<PublicTripDays maxRoadMinutes={message.plan.publicRoadLimit} days={message.plan.days??[]} th={th}/>:message.plan.completeness?.status!=='saved'&&message.plan.days?.some(d=>d.stops?.some(Boolean))&&<TripTimeSchedule days={message.plan.days} th={th}/>}<h3 className="text-base font-semibold">{th?'แผนที่สถานที่แนะนำ':'Suggested places on the map'}</h3><TripTimelineMap key={message.id} th={th} days={message.plan.completeness?.requestedDays??message.plan.days?.length??1} stops={planStops(message.plan)} available={[]} verifiedRoad={message.plan.completeness?.status==='complete'}/><TripCatalogueReferences th={th} places={message.plan.catalogueEvidence}/>{profile&&<PreferencePlaceActions th={th}
        profile={profile} onToggle={togglePlace} places={[...new Map(planStops(message.plan).flatMap(({place})=>{
         if(String(place.source)==='google_places')return [];
         const entry=profilePlace({id:place.id,name:place.nameLocal||place.name});

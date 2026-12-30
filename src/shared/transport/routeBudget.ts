@@ -1,4 +1,6 @@
+import type { Journey } from "./hubGraph";
 export type RouteChoice = {
+  journey?: Journey;
   id: string;
   title: string;
   destinationId: string;
